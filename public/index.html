@@ -56,23 +56,35 @@ h2{font-size:17px;margin:18px 0 10px}
 .tot{display:flex;justify-content:space-between;font-size:13px;color:#666;margin:4px 0 12px}.tot b{color:#111;font-size:20px}
 .note{font-size:12px;color:#b45309;margin-bottom:8px}
 .gear{float:right;background:#fff;border:0;border-radius:50%;width:44px;height:44px;font-size:28px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer}
-#auth{display:none;position:fixed;inset:0;background:#f4f4f6;z-index:30;padding:24px;overflow:auto}
-#auth .wrap{max-width:380px;margin:50px auto 0}
-#auth input{width:100%;padding:13px;border:1px solid #ddd;border-radius:12px;font-size:16px;margin-bottom:10px}
-#a_msg{font-size:13px;color:#c00;margin-bottom:8px;min-height:16px}
+#auth{display:none;position:fixed;inset:0;background:#f4f4f6;z-index:30;padding:20px;overflow:auto}
+#auth .wrap{max-width:400px;margin:0 auto;padding-top:8vh}
+.brand{text-align:center;margin-bottom:22px}
+.brand img{width:68px;height:68px;border-radius:17px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.brand h1{font-size:30px;margin:12px 0 4px}.brand p{color:#777;font-size:15px}
+#av{padding:24px}
+#av h2{margin:0 0 4px;font-size:22px}
+.a-sub{color:#777;font-size:14px;margin-bottom:6px;line-height:1.45}
+.a-l{display:block;font-size:13px;font-weight:600;color:#444;margin:14px 0 6px}
+#auth input{width:100%;padding:14px;border:1.5px solid #e2e2e6;border-radius:12px;font-size:16px;background:#fafafa;outline:none;font-family:inherit}
+#auth input:focus{border-color:#111;background:#fff}
+.a-pw{position:relative}.a-pw input{padding-right:48px}
+.a-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:18px;padding:8px;cursor:pointer;opacity:.55}
+.a-err{color:#c00;font-size:13px;min-height:18px;margin:10px 0 4px}
+.a-row{display:flex;justify-content:flex-end;margin-top:8px}
+.a-link{color:#111;font-weight:600;cursor:pointer;text-decoration:underline;font-size:14px}
+.a-foot{text-align:center;color:#777;font-size:14px;margin-top:20px}
+.a-ok{font-size:46px;text-align:center;margin-bottom:8px}
+.btn:disabled{opacity:.6}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
 <body>
 <button class="gear" id="gear" title="Daily goal">⚙︎</button>
 <div id="syncerr">⚠ Couldn't sync — check your connection</div>
-<div id="auth"><div class="wrap"><h1>SnapCal</h1><div class="card">
-  <input id="a_email" type="email" placeholder="Email" autocomplete="email">
-  <input id="a_pw" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password">
-  <div id="a_msg"></div>
-  <button class="btn" id="a_in">Sign in</button>
-  <button class="btn sec" id="a_up">Create account</button>
-</div></div></div>
+<div id="auth"><div class="wrap">
+  <div class="brand"><img src="icon.svg" alt=""><h1>SnapCal</h1><p>Snap your food. Know your calories.</p></div>
+  <div class="card" id="av"></div>
+</div></div>
 <h1>SnapCal</h1>
 <div class="days" id="days"></div>
 <div class="card hero">
@@ -320,7 +332,9 @@ $('#gear').onclick = () => {
 };
 // ---- auth + boot ----
 let email = '';
-function showAuth(msg = ''){ close(); $('#auth').style.display = 'block'; $('#a_msg').textContent = msg; }
+let authEmail = '';
+let recovering = location.hash.includes('type=recovery');
+function showAuth(msg = '', view = 'in'){ close(); $('#auth').style.display = 'block'; authView(view, msg); }
 async function start(session){
   uid = session.user.id; email = session.user.email || '';
   $('#auth').style.display = 'none';
@@ -328,22 +342,81 @@ async function start(session){
   catch (e) { console.error(e); cache.logs = JSON.parse(localStorage['logs_' + uid] || '[]'); syncFail({ error: e }); }
   render();
 }
-async function signIn(create){
-  const e = $('#a_email').value.trim(), p = $('#a_pw').value;
-  $('#a_msg').textContent = '';
-  if (!e || p.length < 6) return $('#a_msg').textContent = 'Enter your email and a password of 6+ characters';
-  const { data, error } = create ? await sb.auth.signUp({ email: e, password: p }) : await sb.auth.signInWithPassword({ email: e, password: p });
-  if (error) return $('#a_msg').textContent = error.message;
-  if (data.session) start(data.session);
-  else $('#a_msg').textContent = 'Check your email to confirm your account, then sign in.';
+const friendly = m => /invalid login/i.test(m) ? 'Wrong email or password.'
+  : /not confirmed/i.test(m) ? 'Please confirm your email first — check your inbox.'
+  : /already registered/i.test(m) ? 'That email already has an account. Try signing in.'
+  : /rate limit|too many/i.test(m) ? 'Too many attempts — wait a minute and try again.'
+  : m;
+
+function authView(v, msg = ''){
+  const pw = (ac, ph) => `<label class="a-l" for="a_pw">Password</label><div class="a-pw"><input id="a_pw" type="password" placeholder="${ph}" autocomplete="${ac}"><button type="button" class="a-eye" id="a_eye" aria-label="Show or hide password">👁</button></div>`;
+  const em = `<label class="a-l" for="a_email">Email</label><input id="a_email" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" autocapitalize="none" value="${esc(authEmail)}">`;
+  const err = `<div class="a-err" id="a_msg">${esc(msg)}</div>`;
+  const V = {
+    in: `<h2>Welcome back</h2><div class="a-sub">Sign in to see your meals.</div>${em}${pw('current-password', 'Your password')}
+      <div class="a-row"><span class="a-link" data-go="forgot">Forgot password?</span></div>${err}
+      <button class="btn" id="a_go">Sign in</button>
+      <div class="a-foot">New to SnapCal? <span class="a-link" data-go="up">Create account</span></div>`,
+    up: `<h2>Create your account</h2><div class="a-sub">Your meals sync across all your devices.</div>${em}${pw('new-password', 'At least 6 characters')}${err}
+      <button class="btn" id="a_go">Create account</button>
+      <div class="a-foot">Already have an account? <span class="a-link" data-go="in">Sign in</span></div>`,
+    forgot: `<h2>Reset your password</h2><div class="a-sub">Enter your email and we'll send you a link to choose a new one.</div>${em}${err}
+      <button class="btn" id="a_go">Send reset link</button>
+      <div class="a-foot"><span class="a-link" data-go="in">← Back to sign in</span></div>`,
+    sent: `<div class="a-ok">📬</div><h2 style="text-align:center">Check your email</h2>
+      <div class="a-sub" style="text-align:center">We sent a link to <b>${esc(authEmail)}</b>. Open it to continue, then sign in.</div>
+      <button class="btn" data-go="in" style="margin-top:18px">Back to sign in</button>`,
+    reset: `<h2>Choose a new password</h2><div class="a-sub">Pick something you'll remember.</div>${pw('new-password', 'At least 6 characters')}${err}
+      <button class="btn" id="a_go">Update password</button>`,
+  };
+  $('#av').innerHTML = V[v];
+  $('#av').dataset.view = v;
+  $('#av').querySelectorAll('[data-go]').forEach(e => e.onclick = () => { const x = $('#a_email'); if (x) authEmail = x.value.trim(); authView(e.dataset.go); });
+  const eye = $('#a_eye'); if (eye) eye.onclick = () => { const p = $('#a_pw'); p.type = p.type === 'password' ? 'text' : 'password'; };
+  $('#av').querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') authSubmit(); });
+  const go = $('#a_go'); if (go) go.onclick = authSubmit;
+  const first = $('#a_email') || $('#a_pw'); if (first && !first.value) first.focus();
 }
-$('#a_in').onclick = () => signIn(false);
-$('#a_up').onclick = () => signIn(true);
+
+async function authSubmit(){
+  const v = $('#av').dataset.view, btn = $('#a_go'), label = btn.textContent;
+  const em = $('#a_email')?.value.trim() || '', pw = $('#a_pw')?.value || '';
+  const fail = m => { $('#a_msg').textContent = m; };
+  if (em) authEmail = em;
+  fail('');
+  if (v !== 'reset' && !/^\S+@\S+\.\S+$/.test(em)) return fail('Enter a valid email address.');
+  if ((v === 'in' || v === 'up' || v === 'reset') && !pw) return fail('Enter your password.');
+  if ((v === 'up' || v === 'reset') && pw.length < 6) return fail('Password must be at least 6 characters.');
+  btn.disabled = true; btn.textContent = 'Please wait…';
+  try {
+    if (v === 'in') {
+      const { data, error } = await sb.auth.signInWithPassword({ email: em, password: pw });
+      if (error) throw error; return start(data.session);
+    }
+    if (v === 'up') {
+      const { data, error } = await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin } });
+      if (error) throw error;
+      return data.session ? start(data.session) : authView('sent');
+    }
+    if (v === 'forgot') {
+      const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin });
+      if (error) throw error; return authView('sent');
+    }
+    if (v === 'reset') {
+      const { error } = await sb.auth.updateUser({ password: pw });
+      if (error) throw error;
+      recovering = false; history.replaceState(null, '', location.pathname);
+      const { data: { session } } = await sb.auth.getSession(); return start(session);
+    }
+  } catch (e) { fail(friendly(e.message || String(e))); btn.disabled = false; btn.textContent = label; }
+}
 (async () => {
   const c = window.SNAPCAL || {};
   if (!c.SUPABASE_URL || c.SUPABASE_URL.startsWith('YOUR')) return showAuth('App not configured yet (public/config.js).');
   sb = supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY);
+  sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; showAuth('', 'reset'); } });
   const { data: { session } } = await sb.auth.getSession();
+  if (recovering && session) return showAuth('', 'reset');
   session ? start(session) : showAuth();
 })();
 </script>

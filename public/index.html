@@ -430,6 +430,8 @@ const ACT = [
   { f: 1.725, t: 'Very active',       d: 'Hard exercise 6–7 days a week' },
 ];
 const PACE = { gentle: .10, steady: .15, faster: .20 };
+const PACE_TXT = { gentle: 'Relaxed — easiest to stick to', steady: 'Balanced — a good choice for most people', faster: 'Fast — quicker results, but hungrier and harder to keep up' };
+const kgWeek = deficit => deficit * 7 / 7700;   // rough rule of thumb: ~7,700 kcal per kg of body weight
 function calcGoals(p){
   const w = +p.weight, hgt = +p.height, a = +p.age, male = p.sex === 'm';
   const bmr = 10 * w + 6.25 * hgt - 5 * a + (male ? 5 : -161);
@@ -439,7 +441,8 @@ function calcGoals(p){
   const floored = p.goal === 'lose' && kcal < floor;
   if (floored) kcal = floor;
   const perKg = p.goal === 'lose' ? 2.0 : p.goal === 'gain' ? 1.8 : 1.6;
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal: Math.round(kcal / 10) * 10, protein: Math.round(w * perKg), floored, floor };
+  const out = Math.round(kcal / 10) * 10;
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal: out, protein: Math.round(w * perKg), floored, floor, perWeek: p.goal === 'lose' ? kgWeek(Math.max(0, tdee - out)) : 0 };
 }
 function openCalc(p0){
   const p = { sex: 'm', age: '', height: '', weight: '', act: 1, goal: 'lose', pace: 'steady', ...(cache.profile || {}), ...(p0 || {}) };
@@ -453,10 +456,19 @@ function openCalc(p0){
     <span class="cl">Activity level — if unsure, pick the lower one</span>
     <select class="sl" id="c_act">${ACT.map((a, i) => `<option value="${i}" ${+p.act === i ? 'selected' : ''}>${a.t} — ${a.d}</option>`).join('')}</select>
     <span class="cl">Goal</span>${seg('goal', [['lose', 'Lose weight'], ['maintain', 'Maintain'], ['gain', 'Gain']])}
-    ${p.goal === 'lose' ? `<span class="cl">Pace</span>${seg('pace', [['gentle', 'Gentle'], ['steady', 'Steady'], ['faster', 'Faster']])}` : ''}
+    ${p.goal === 'lose' ? `<span class="cl">How fast do you want to lose weight?</span>${seg('pace', [['gentle', 'Relaxed'], ['steady', 'Balanced'], ['faster', 'Fast']])}<div class="cnote" id="c_hint" style="margin:-2px 0 6px"></div>` : ''}
     <div class="a-err" id="c_err"></div>
     <button class="btn" id="c_go">Calculate</button><button class="btn sec" id="x">Cancel</button>`);
   const read = () => { p.age = $('#c_age').value; p.height = $('#c_h').value; p.weight = $('#c_w').value; p.act = +$('#c_act').value; };
+  const hint = () => {
+    const el = $('#c_hint'); if (!el) return;
+    read();
+    const ok = +p.age >= 18 && +p.height >= 120 && +p.weight >= 30;
+    const kg = ok ? kgWeek(calcGoals({ ...p, goal: 'maintain' }).tdee * PACE[p.pace]) : 0;
+    el.textContent = PACE_TXT[p.pace] + (ok ? ` · about ${kg.toFixed(1)} kg per week` : '');
+  };
+  ['#c_age', '#c_h', '#c_w', '#c_act'].forEach(id => $(id).oninput = $(id).onchange = hint);
+  hint();
   document.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); p[sg.dataset.n] = b.dataset.v; openCalc(p); }));
   $('#x').onclick = close;
   $('#c_go').onclick = () => {
@@ -473,7 +485,8 @@ function showCalc(p, r){
   open(`<h2 style="margin-top:0">Your daily targets</h2>
     <div class="cbig"><b>${r.kcal}</b> <span>kcal / day</span></div>
     <div class="cbig sm"><b>${r.protein}</b> <span>g protein / day</span></div>
-    <div class="a-sub" style="text-align:center">Maintenance ≈ ${r.tdee} kcal · BMR ≈ ${r.bmr} kcal</div>
+    ${p.goal === 'lose' ? `<div class="a-sub" style="text-align:center;color:#111;font-weight:600">Expect to lose about ${r.perWeek.toFixed(1)} kg per week</div>` : ''}
+    <div class="a-sub" style="text-align:center">Eating around ${r.tdee} kcal a day keeps your weight the same. (Your body burns about ${r.bmr} kcal just at rest.)</div>
     ${r.floored ? `<div class="cwarn">Your target was raised to ${r.floor} kcal, the lowest generally recommended without medical supervision.</div>` : ''}
     <div class="cnote">This is an estimate, not medical advice. Everyone's metabolism differs, so watch your weight for 2–3 weeks and adjust your goal if it isn't moving as you expect. Recalculate after losing or gaining about 5 kg. If you're pregnant, have a medical condition, or have a history of disordered eating, talk to a doctor or dietitian first.</div>
     <button class="btn" id="c_use">Use these goals</button><button class="btn sec" id="c_back">Edit my answers</button>`);

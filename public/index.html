@@ -85,17 +85,31 @@ h2.qh{display:flex;justify-content:space-between;align-items:baseline}
 .qc .st{position:absolute;top:12px;right:12px;font-size:13px;background:rgba(255,255,255,.85);border-radius:10px;padding:0 4px}
 .favrow{display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0 12px;cursor:pointer}
 .favrow input{width:20px;height:20px;margin:0}
+#cal{margin-right:8px;font-size:22px}
+#todayPill{font-size:12px;font-weight:600;background:#111;color:#fff;border-radius:12px;padding:3px 10px;margin-left:8px;vertical-align:middle;cursor:pointer}
+.cl-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:17px}
+.cl-n{background:#f1f1f3;border:0;border-radius:50%;width:40px;height:40px;font-size:22px;line-height:1;cursor:pointer}
+.cl-n:disabled{opacity:.3}
+.cl-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:6px}
+.cl-w span{text-align:center;font-size:12px;color:#888;padding:4px 0}
+.cl-d{aspect-ratio:1;border:0;border-radius:50%;background:none;font-size:15px;position:relative;cursor:pointer;color:#111}
+.cl-d.tod{font-weight:800;box-shadow:inset 0 0 0 1.5px #111}
+.cl-d.sel{background:#111;color:#fff}
+.cl-d.has::after{content:"";position:absolute;bottom:5px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:#2fa84f}
+.cl-d.sel.has::after{background:#fff}
+.cl-d:disabled{color:#ccc;cursor:default}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
 <body>
-<button class="gear" id="gear" title="Daily goal">⚙︎</button>
+<button class="gear" id="gear" title="Daily goals">⚙︎</button>
+<button class="gear" id="cal" title="Pick a date">📅</button>
 <div id="syncerr">⚠ Couldn't sync — check your connection</div>
 <div id="auth"><div class="wrap">
   <div class="brand"><img src="icon.svg" alt=""><h1>SnapCal</h1><p>Snap your food. Know your calories.</p></div>
   <div class="card" id="av"></div>
 </div></div>
-<h1>SnapCal</h1>
+<h1>SnapCal<span id="todayPill" hidden>Today ↩</span></h1>
 <div class="days" id="days"></div>
 <div class="card hero">
   <div><div class="big" id="left">0</div><div class="sub" id="leftLbl">Calories left</div></div>
@@ -155,7 +169,12 @@ const COLORS = { protein: '#e5484d', carbs: '#f5a524', fat: '#3b82f6' };
 function render(){
   const logs = store.logs, goal = store.goal;
   // week strip
-  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  const todayK = dayKey(Date.now());
+  const weekStartK = dayKey(Date.now() - 6 * 864e5);
+  const endD = selected < weekStartK ? new Date(selected + 'T12:00:00') : new Date();   // show the picked day if it's older than a week
+  const days = [...Array(7)].map((_, i) => { const d = new Date(endD); d.setDate(d.getDate() - 6 + i); return d; });
+  $('#todayPill').hidden = selected === todayK;
+  $('#todayPill').onclick = () => { selected = todayK; render(); };
   $('#days').innerHTML = days.map(d => {
     const k = dayKey(d), sum = logs.filter(l => dayKey(l.ts) === k).reduce((a, l) => a + l.calories, 0);
     return `<div class="day ${k === selected ? 'sel' : ''}" data-k="${k}">${d.toLocaleDateString([], {weekday:'narrow'})}<div class="ring" style="--p:${Math.min(100, sum / goal * 100)}"><i>${d.getDate()}</i></div></div>`;
@@ -166,7 +185,7 @@ function render(){
   const tot = k => Math.round(today.reduce((a, l) => a + (l[k] || 0), 0));
   const cal = tot('calories'), left = goal - cal;
   $('#left').textContent = Math.abs(left);
-  $('#leftLbl').textContent = left >= 0 ? 'Calories left' : 'Calories over';
+  $('#leftLbl').textContent = (left >= 0 ? 'Calories left' : 'Calories over') + (selected === todayK ? '' : ' · ' + new Date(selected + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
   $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
   $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
     const target = k === 'protein' ? store.pgoal : goal * GOALS[k] / KCAL[k], v = tot(k);
@@ -367,6 +386,32 @@ function openMeal(m, err){
   };
   draw();
 }
+
+// ---- calendar date picker ----
+let calMonth = null;
+function openCalendar(){ const s = new Date(selected + 'T12:00:00'); calMonth = new Date(s.getFullYear(), s.getMonth(), 1); drawCal(); }
+function drawCal(){
+  const todayK = dayKey(Date.now()), now = new Date();
+  const sums = {}; for (const l of store.logs) { const k = dayKey(l.ts); sums[k] = (sums[k] || 0) + l.calories; }
+  const y = calMonth.getFullYear(), mo = calMonth.getMonth();
+  const lead = (new Date(y, mo, 1).getDay() + 6) % 7, n = new Date(y, mo + 1, 0).getDate();   // weeks start Monday
+  const isCur = y === now.getFullYear() && mo === now.getMonth();
+  let cells = '<span></span>'.repeat(lead);
+  for (let d = 1; d <= n; d++) {
+    const k = dayKey(new Date(y, mo, d, 12));
+    cells += `<button class="cl-d ${k === selected ? 'sel' : ''} ${k === todayK ? 'tod' : ''} ${sums[k] ? 'has' : ''}" data-k="${k}" ${k > todayK ? 'disabled' : ''}>${d}</button>`;
+  }
+  open(`<div class="cl-h"><button class="cl-n" id="cl_p" aria-label="Previous month">‹</button><b>${calMonth.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b>
+      <button class="cl-n" id="cl_n" aria-label="Next month" ${isCur ? 'disabled' : ''}>›</button></div>
+    <div class="cl-g cl-w">${['M','T','W','T','F','S','S'].map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="cl-g">${cells}</div>
+    <button class="btn sec" id="cl_t" style="margin-top:8px">Today</button>`);
+  $('#cl_p').onclick = () => { calMonth = new Date(y, mo - 1, 1); drawCal(); };
+  $('#cl_n').onclick = () => { calMonth = new Date(y, mo + 1, 1); drawCal(); };
+  $('#cl_t').onclick = () => { selected = todayK; close(); render(); };
+  document.querySelectorAll('.cl-d').forEach(b => b.onclick = () => { selected = b.dataset.k; close(); render(); });
+}
+$('#cal').onclick = openCalendar;
 
 $('#gear').onclick = () => {
   open(`<h2 style="margin-top:0">Daily goals</h2>

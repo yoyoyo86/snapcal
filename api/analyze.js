@@ -24,7 +24,7 @@ async function analyze({ image, dish, items }) {
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       model: process.env.MODEL || 'anthropic/claude-haiku-5.5',
-      max_tokens: 700,
+      max_tokens: 1000,
       messages: [{ role: 'user', content: [
         { type: 'image_url', image_url: { url: image } },
         { type: 'text', text },

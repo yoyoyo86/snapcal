@@ -122,6 +122,7 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 .cbig.sm b{font-size:30px}
 .cnote{font-size:12px;color:#888;line-height:1.45;margin:10px 0}
 .cwarn{background:#fff6e0;color:#8a5a00;font-size:13px;border-radius:12px;padding:10px;margin:8px 0}
+.gp-badge{display:inline-block;background:#e8f7ec;color:#1c7a3a;font-size:12px;font-weight:700;border-radius:10px;padding:3px 10px;margin-bottom:8px}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
@@ -190,6 +191,7 @@ async function loadRemote(){
   cache.logs = m.data.map(r => r.data);
   cache.goal = s.data?.goal || 2000; cache.pgoal = s.data?.pgoal || null;
   cache.profile = s.data?.profile || JSON.parse(localStorage['profile_' + uid] || 'null');
+  cache.hasSettings = !!s.data;
   localStorage['logs_' + uid] = JSON.stringify(cache.logs);
 }
 const dayKey = d => new Date(d).toLocaleDateString('en-CA');
@@ -271,7 +273,11 @@ function correctionHints(){
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const open = html => { $('#panel').innerHTML = html; $('#sheet').classList.add('open'); };
-const close = () => $('#sheet').classList.remove('open');
+let closeHook = null;   // one-shot callback for when the current sheet flow is dismissed
+const close = () => {
+  $('#sheet').classList.remove('open');
+  if (closeHook) { const f = closeHook; closeHook = null; setTimeout(f, 350); }
+};
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') close(); };
 
 // downscale to keep uploads small & fast
@@ -544,6 +550,27 @@ $('#gear').onclick = () => {
     close(); render();
   };
 };
+// ---- first login: offer the goal calculator, then the Home Screen tips ----
+function goalsPrompt(){
+  open(`<div class="a2">
+    <div class="a-ok">🎯</div>
+    <span class="gp-badge">Recommended</span>
+    <h2>Set your daily goals</h2>
+    <p class="a2s">Answer a few quick questions and we'll work out how many calories and how much protein suit your body and your goal. Takes about 30 seconds.</p>
+    <button class="btn" id="gp_go">Calculate my goals</button>
+    <button class="btn sec" id="gp_no">I'll do it later</button>
+    <div class="cnote" style="text-align:center">You can do this anytime: tap ⚙︎, then Calculate my goals.</div>
+  </div>`);
+  $('#gp_go').onclick = () => openCalc();
+  $('#gp_no').onclick = close;
+}
+function firstRun(){
+  const needGoals = !cache.hasSettings && !cache.profile && !localStorage['gp_' + uid];
+  if (!needGoals) return addToHome();
+  localStorage['gp_' + uid] = '1';
+  closeHook = () => { if (!cache.profile) saveSettings(); addToHome(); };   // 'later' still records that this account has been welcomed
+  goalsPrompt();
+}
 // ---- first-login "Add to Home Screen" nudge (iOS can't auto-install; we show the steps once) ----
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
@@ -580,7 +607,7 @@ async function start(session){
   try { await loadRemote(); }
   catch (e) { console.error(e); cache.logs = JSON.parse(localStorage['logs_' + uid] || '[]'); syncFail({ error: e }); }
   render();
-  setTimeout(addToHome, 900);
+  setTimeout(firstRun, 900);
 }
 const friendly = m => /invalid login/i.test(m) ? 'Wrong email or password.'
   : /not confirmed/i.test(m) ? 'Please confirm your email first — check your inbox.'

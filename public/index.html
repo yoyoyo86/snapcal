@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>SnapCal</title>
+<meta name="apple-mobile-web-app-title" content="SnapCal">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f4f4f6;color:#111;max-width:480px;margin:0 auto;padding:16px 16px 110px}
+h1{font-size:24px;font-weight:800;margin:6px 0 14px}
+.card{background:#fff;border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.days{display:flex;gap:6px;margin-bottom:12px}
+.day{flex:1;text-align:center;font-size:11px;color:#888;cursor:pointer}
+.day .ring{width:36px;height:36px;border-radius:50%;margin:4px auto 0;display:grid;place-items:center;font-size:13px;font-weight:600;color:#111;background:conic-gradient(#111 calc(var(--p)*1%),#ddd 0)}
+.day .ring i{width:28px;height:28px;border-radius:50%;background:#f4f4f6;display:grid;place-items:center;font-style:normal}
+.day.sel .ring i{background:#111;color:#fff}
+.hero{display:flex;align-items:center;justify-content:space-between}
+.hero .big{font-size:44px;font-weight:800;line-height:1}
+.hero .sub{color:#777;font-size:14px;margin-top:4px}
+.donut{width:96px;height:96px;border-radius:50%;background:conic-gradient(#111 calc(var(--p)*1%),#e8e8ea 0);display:grid;place-items:center}
+.donut i{width:74px;height:74px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-size:22px}
+.macros{display:flex;gap:10px}
+.macro{flex:1;background:#fff;border-radius:20px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.macro b{font-size:18px;display:block}.macro span{font-size:12px;color:#777}
+.bar{height:5px;border-radius:3px;background:#eee;margin-top:8px;overflow:hidden}.bar div{height:100%;border-radius:3px}
+h2{font-size:17px;margin:18px 0 10px}
+.meal{display:flex;gap:12px;align-items:center;cursor:pointer}
+.meal img,.meal .ph{width:64px;height:64px;border-radius:14px;object-fit:cover;background:#eee;flex:none}
+.meal .t{flex:1;min-width:0}.meal .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meal .c{font-size:15px;font-weight:700}.meal .m{font-size:12px;color:#777;margin-top:3px}.meal .time{font-size:11px;color:#aaa}
+.empty{text-align:center;color:#999;padding:30px 0}
+.fab{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#111;color:#fff;border:0;border-radius:40px;padding:18px 34px;font-size:17px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:10}
+.sheet.open{display:flex}
+.panel{background:#fff;width:100%;max-width:480px;margin:0 auto;border-radius:24px 24px 0 0;padding:20px;max-height:92vh;overflow:auto}
+.panel img{width:100%;height:200px;object-fit:cover;border-radius:16px;margin-bottom:12px}
+.row{display:flex;gap:8px;margin-bottom:10px}
+.row label{flex:1;font-size:12px;color:#777}
+.row input,.panel>input{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:16px;margin-top:3px}
+.btn{width:100%;padding:15px;border-radius:14px;border:0;font-size:16px;font-weight:700;background:#111;color:#fff;margin-top:6px;cursor:pointer}
+.btn.sec{background:#eee;color:#111}.btn.del{background:#fee;color:#c00}
+.spin{text-align:center;padding:30px;color:#666}
+.items{font-size:13px;color:#666;margin:6px 0 12px;line-height:1.5}
+.it{background:#f6f6f8;border-radius:14px;padding:10px;margin-bottom:8px}
+.it .top{display:flex;gap:8px;align-items:center}
+.it .top input.in{flex:1;min-width:0;padding:9px;border:1px solid #ddd;border-radius:10px;font-size:16px;background:#fff}
+.it .rm{background:none;border:0;font-size:18px;color:#999;cursor:pointer}
+.it .bot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:13px;color:#666}
+.it .pc{display:flex;align-items:center;gap:4px}
+.it .pc input{width:64px;padding:7px;border:1px solid #ddd;border-radius:8px;font-size:16px;text-align:right;background:#fff}
+.tot{display:flex;justify-content:space-between;font-size:13px;color:#666;margin:4px 0 12px}.tot b{color:#111;font-size:20px}
+.note{font-size:12px;color:#b45309;margin-bottom:8px}
+.gear{float:right;background:#fff;border:0;border-radius:50%;width:44px;height:44px;font-size:28px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer}
+</style>
+</head>
+<body>
+<button class="gear" id="gear" title="Daily goal">⚙︎</button>
+<h1>SnapCal</h1>
+<div class="days" id="days"></div>
+<div class="card hero">
+  <div><div class="big" id="left">0</div><div class="sub" id="leftLbl">Calories left</div></div>
+  <div class="donut" id="donut"><i>🔥</i></div>
+</div>
+<div class="macros" id="macros"></div>
+<h2>Recently logged</h2>
+<div id="list"></div>
+
+<input type="file" id="file" accept="image/*" hidden>
+<button class="fab" id="add">＋ Snap food</button>
+
+<div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get logs(){ return JSON.parse(localStorage.logs || '[]'); },
+  set logs(v){ localStorage.logs = JSON.stringify(v); },
+  get goal(){ return +localStorage.goal || 2000; },
+  set goal(v){ localStorage.goal = v; },
+  get pgoal(){ return +localStorage.pgoal || Math.round(this.goal * .25 / 4); },
+  set pgoal(v){ localStorage.pgoal = v; },
+};
+const dayKey = d => new Date(d).toLocaleDateString('en-CA');
+let selected = dayKey(Date.now());
+const GOALS = { protein: .25, carbs: .5, fat: .25 }; // share of calories; 4/4/9 kcal per g
+const KCAL = { protein: 4, carbs: 4, fat: 9 };
+const COLORS = { protein: '#e5484d', carbs: '#f5a524', fat: '#3b82f6' };
+
+function render(){
+  const logs = store.logs, goal = store.goal;
+  // week strip
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  $('#days').innerHTML = days.map(d => {
+    const k = dayKey(d), sum = logs.filter(l => dayKey(l.ts) === k).reduce((a, l) => a + l.calories, 0);
+    return `<div class="day ${k === selected ? 'sel' : ''}" data-k="${k}">${d.toLocaleDateString([], {weekday:'narrow'})}<div class="ring" style="--p:${Math.min(100, sum / goal * 100)}"><i>${d.getDate()}</i></div></div>`;
+  }).join('');
+  document.querySelectorAll('.day').forEach(e => e.onclick = () => { selected = e.dataset.k; render(); });
+
+  const today = logs.filter(l => dayKey(l.ts) === selected).sort((a, b) => b.ts - a.ts);
+  const tot = k => Math.round(today.reduce((a, l) => a + (l[k] || 0), 0));
+  const cal = tot('calories'), left = goal - cal;
+  $('#left').textContent = Math.abs(left);
+  $('#leftLbl').textContent = left >= 0 ? 'Calories left' : 'Calories over';
+  $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
+  $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
+    const target = k === 'protein' ? store.pgoal : goal * GOALS[k] / KCAL[k], v = tot(k);
+    return `<div class="macro"><b>${v}g</b><span>${k[0].toUpperCase() + k.slice(1)} (of ${Math.round(target)}g)</span><div class="bar"><div style="width:${Math.min(100, v / target * 100)}%;background:${COLORS[k]}"></div></div></div>`;
+  }).join('');
+  $('#list').innerHTML = today.length ? today.map(l => `
+    <div class="card meal" data-id="${l.id}">
+      ${l.img ? `<img src="${l.img}">` : '<div class="ph"></div>'}
+      <div class="t"><div class="n">${esc(l.name)}</div><div class="c">🔥 ${l.calories} kcal</div>
+      <div class="m">P ${l.protein}g · C ${l.carbs}g · F ${l.fat}g</div></div>
+      <div class="time">${new Date(l.ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</div>
+    </div>`).join('') : '<div class="empty">No meals logged.<br>Tap “Snap food” to add one.</div>';
+  document.querySelectorAll('.meal').forEach(e => e.onclick = () => openEdit(e.dataset.id));
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const open = html => { $('#panel').innerHTML = html; $('#sheet').classList.add('open'); };
+const close = () => $('#sheet').classList.remove('open');
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') close(); };
+
+// downscale to keep uploads small & fast
+function shrink(file, max = 1024){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = img.width * s; c.height = img.height * s;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .8));
+    };
+    img.onerror = rej; img.src = url;
+  });
+}
+
+$('#add').onclick = () => $('#file').click(); // iOS shows its own Photo Library / Take Photo / Choose File sheet
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const img = await shrink(f);
+  open(`<img src="${img}"><div class="spin">🔍 Analyzing your meal…</div>`);
+  try {
+    const r = await fetch('/api/analyze', { method: 'POST', body: JSON.stringify({ image: img }) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    openMeal({ id: null, img, name: d.name || '', ts: Date.now(), items: (d.items || []).map(i => ({ ...i, pct: 100 })) });
+  } catch (err) {
+    open(`<img src="${img}"><p style="color:#c00;margin-bottom:12px">${esc(err.message)}</p>
+      <button class="btn" id="manual">Enter manually</button><button class="btn sec" id="x">Cancel</button>`);
+    $('#manual').onclick = () => openForm({ id: null, img, name: '', calories: 0, protein: 0, carbs: 0, fat: 0, ts: Date.now() });
+    $('#x').onclick = close;
+  }
+};
+
+function openForm(m, ai){
+  const f = (k, l) => `<label>${l}<input id="f_${k}" type="number" inputmode="decimal" value="${m[k] ?? 0}"></label>`;
+  open(`${m.img ? `<img src="${m.img}">` : ''}
+    <input id="f_name" placeholder="Meal name" value="${esc(m.name || '')}">
+    ${ai?.items?.length ? `<div class="items">${ai.items.map(i => `${esc(i.name)} · ${i.calories} kcal`).join('<br>')}<br><i>Confidence: ${ai.confidence || '?'}</i></div>` : '<div style="height:10px"></div>'}
+    <div class="row">${f('calories','Calories')}${f('protein','Protein g')}</div>
+    <div class="row">${f('carbs','Carbs g')}${f('fat','Fat g')}</div>
+    <button class="btn" id="save">${m.id ? 'Save changes' : 'Log meal'}</button>
+    ${m.id ? '<button class="btn del" id="del">Delete</button>' : ''}
+    <button class="btn sec" id="x">Cancel</button>`);
+  $('#x').onclick = close;
+  $('#save').onclick = () => {
+    const n = k => Math.max(0, Math.round(+$('#f_' + k).value || 0));
+    const rec = { ...m, id: m.id || crypto.randomUUID(), name: $('#f_name').value || 'Meal',
+      calories: n('calories'), protein: n('protein'), carbs: n('carbs'), fat: n('fat') };
+    delete rec.items; delete rec.confidence; delete rec.error;
+    const logs = store.logs.filter(l => l.id !== rec.id); logs.push(rec); store.logs = logs;
+    selected = dayKey(rec.ts); close(); render();
+  };
+  if (m.id) $('#del').onclick = () => { store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
+}
+const openEdit = id => { const l = store.logs.find(x => x.id === id); l.items ? openMeal(l) : openForm(l); };
+
+// ---- itemized meal editor ----
+const sumOf = (items, k) => Math.round(items.reduce((a, i) => a + (i[k] || 0) * (i.pct ?? 100) / 100, 0));
+function openMeal(m, err){
+  const cur = { ...m, items: m.items.map(i => ({ ...i })) };
+  cur.orig = cur.items.map(i => i.name);       // names the AI gave (to detect edits)
+  const dirty = () => cur.items.length !== cur.orig.length || cur.items.some((i, k) => i.name.trim() !== cur.orig[k]) || cur.items.some(i => i.fresh);
+  const draw = () => {
+    open(`${cur.img ? `<img src="${cur.img}">` : ''}
+      <input id="f_name" placeholder="Meal name" value="${esc(cur.name)}">
+      <div style="height:10px"></div>
+      ${err ? `<p style="color:#c00;margin-bottom:8px">${esc(err)}</p>` : ''}
+      ${cur.items.map((i, k) => `<div class="it" data-k="${k}">
+        <div class="top"><input class="in" placeholder="Food" value="${esc(i.name)}"><button class="rm" title="Remove">✕</button></div>
+        <div class="bot"><span>${i.fresh ? 'will be estimated' : `${Math.round(i.calories * i.pct / 100)} kcal`}</span>
+        <span class="pc">Ate <input type="number" inputmode="numeric" min="0" max="200" value="${i.pct}">%</span></div></div>`).join('')}
+      <button class="btn sec" id="addi" style="margin:0 0 10px;padding:10px">＋ Add food</button>
+      <div class="tot"><span><b id="tc">${sumOf(cur.items, 'calories')}</b> kcal</span>
+        <span id="tm">P ${sumOf(cur.items, 'protein')}g · C ${sumOf(cur.items, 'carbs')}g · F ${sumOf(cur.items, 'fat')}g</span></div>
+      <div class="note" id="note" ${dirty() ? '' : 'hidden'}>You changed the foods — recalculate to update the nutrition.</div>
+      <button class="btn" id="go"></button>
+      ${m.id ? '<button class="btn del" id="del">Delete</button>' : ''}
+      <button class="btn sec" id="x">Cancel</button>`);
+    const sync = () => {
+      const d = dirty();
+      $('#go').textContent = d ? '🔄 Recalculate' : (m.id ? 'Save changes' : 'Log meal');
+      $('#note').hidden = !d;
+      $('#tc').textContent = sumOf(cur.items, 'calories');
+      $('#tm').textContent = `P ${sumOf(cur.items, 'protein')}g · C ${sumOf(cur.items, 'carbs')}g · F ${sumOf(cur.items, 'fat')}g`;
+    };
+    sync();
+    document.querySelectorAll('.it').forEach(row => {
+      const k = +row.dataset.k;
+      row.querySelector('.in').oninput = e => { cur.items[k].name = e.target.value; sync(); };
+      row.querySelector('.pc input').oninput = e => {
+        cur.items[k].pct = Math.max(0, Math.min(200, +e.target.value || 0));
+        row.querySelector('.bot span').textContent = cur.items[k].fresh ? 'will be estimated' : `${Math.round(cur.items[k].calories * cur.items[k].pct / 100)} kcal`;
+        sync();
+      };
+      row.querySelector('.rm').onclick = () => { cur.items.splice(k, 1); cur.orig.splice(k, 1); cur.name = $('#f_name').value; draw(); };
+    });
+    $('#f_name').oninput = e => { cur.name = e.target.value; };
+    $('#addi').onclick = () => { cur.name = $('#f_name').value; cur.items.push({ name: '', calories: 0, protein: 0, carbs: 0, fat: 0, pct: 100, fresh: true }); cur.orig.push(null); draw(); };
+    $('#x').onclick = close;
+    if (m.id) $('#del').onclick = () => { store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
+    $('#go').onclick = async () => {
+      if (dirty()) {
+        const names = cur.items.map(i => i.name.trim()).filter(Boolean);
+        if (!names.length) return;
+        cur.items = cur.items.filter(i => i.name.trim());
+        $('#go').disabled = true; $('#go').textContent = 'Recalculating…';
+        try {
+          const r = await fetch('/api/analyze', { method: 'POST', body: JSON.stringify({ image: cur.img, dish: cur.name, items: names }) });
+          const d = await r.json(); if (d.error) throw new Error(d.error);
+          cur.items = names.map((n, k) => ({ ...(d.items[k] || {}), name: n, calories: d.items[k]?.calories || 0, pct: cur.items[k]?.pct ?? 100 }));
+          cur.orig = cur.items.map(i => i.name); err = '';
+        } catch (e) { err = e.message; }
+        draw(); return;
+      }
+      const rec = { id: m.id || crypto.randomUUID(), img: cur.img, ts: cur.ts, name: $('#f_name').value || cur.items[0]?.name || 'Meal',
+        items: cur.items.map(({ fresh, ...i }) => i),
+        calories: sumOf(cur.items, 'calories'), protein: sumOf(cur.items, 'protein'), carbs: sumOf(cur.items, 'carbs'), fat: sumOf(cur.items, 'fat') };
+      store.logs = [...store.logs.filter(l => l.id !== rec.id), rec];
+      selected = dayKey(rec.ts); close(); render();
+    };
+  };
+  draw();
+}
+
+$('#gear').onclick = () => {
+  open(`<h2 style="margin-top:0">Daily goals</h2>
+    <div class="row"><label>Calories (kcal)<input id="g" type="number" inputmode="numeric" value="${store.goal}"></label>
+    <label>Protein (g)<input id="pg" type="number" inputmode="numeric" value="${store.pgoal}"></label></div>
+    <button class="btn" id="sg">Save</button><button class="btn sec" id="x">Cancel</button>`);
+  $('#x').onclick = close;
+  $('#sg').onclick = () => {
+    store.goal = Math.max(500, +$('#g').value || 2000);
+    store.pgoal = Math.max(10, +$('#pg').value || Math.round(store.goal * .25 / 4));
+    close(); render();
+  };
+};
+render();
+</script>
+</body>
+</html>

@@ -199,7 +199,7 @@ const KCAL = { protein: 4, carbs: 4, fat: 9 };
 const COLORS = { protein: '#e5484d', carbs: '#f5a524', fat: '#3b82f6' };
 
 function macroTarget(k, goal){
-  const pg = store.pgoal, fat = Math.round(goal * .27 / 9);
+  const pg = store.pgoal, fat = Math.round(goal * (cache.profile?.fatPct ?? .27) / 9);
   return k === 'protein' ? pg : k === 'fat' ? fat : Math.max(0, Math.round((goal - pg * 4 - fat * 9) / 4));
 }
 
@@ -440,9 +440,13 @@ function calcGoals(p){
   const floor = male ? 1500 : 1200;
   const floored = p.goal === 'lose' && kcal < floor;
   if (floored) kcal = floor;
-  const perKg = p.goal === 'lose' ? 2.0 : p.goal === 'gain' ? 1.8 : 1.6;
+  const gym = !!p.gym;
+  // protein g per kg: with lifting, higher (esp. when cutting, to keep muscle); fat share of calories nudged by goal
+  const perKg = gym ? { lose: 2.2, maintain: 1.8, gain: 1.8 }[p.goal] : { lose: 2.0, maintain: 1.6, gain: 1.8 }[p.goal];
+  const fatPct = gym ? { lose: .25, maintain: .28, gain: .25 }[p.goal] : .27;
   const out = Math.round(kcal / 10) * 10;
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal: out, protein: Math.round(w * perKg), floored, floor, perWeek: p.goal === 'lose' ? kgWeek(Math.max(0, tdee - out)) : 0 };
+  const protein = Math.round(w * perKg), fat = Math.round(out * fatPct / 9), carbs = Math.max(0, Math.round((out - protein * 4 - fat * 9) / 4));
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal: out, protein, fat, carbs, fatPct, gym, floored, floor, perWeek: p.goal === 'lose' ? kgWeek(Math.max(0, tdee - out)) : 0 };
 }
 function openCalc(p0){
   const p = { sex: 'm', age: '', height: '', weight: '', act: 1, goal: 'lose', pace: 'steady', ...(cache.profile || {}), ...(p0 || {}) };
@@ -457,9 +461,11 @@ function openCalc(p0){
     <select class="sl" id="c_act">${ACT.map((a, i) => `<option value="${i}" ${+p.act === i ? 'selected' : ''}>${a.t} — ${a.d}</option>`).join('')}</select>
     <span class="cl">Goal</span>${seg('goal', [['lose', 'Lose weight'], ['maintain', 'Maintain'], ['gain', 'Gain']])}
     ${p.goal === 'lose' ? `<span class="cl">How fast do you want to lose weight?</span>${seg('pace', [['gentle', 'Relaxed'], ['steady', 'Balanced'], ['faster', 'Fast']])}<div class="cnote" id="c_hint" style="margin:-2px 0 6px"></div>` : ''}
+    <label class="favrow" style="margin:10px 0 0"><input type="checkbox" id="c_gym" ${p.gym ? 'checked' : ''}> 🏋️ I lift weights / go to the gym</label>
+    <div class="cnote" style="margin:2px 0 6px 28px">Optional. Sets higher protein and a carb/fat split suited to training.</div>
     <div class="a-err" id="c_err"></div>
     <button class="btn" id="c_go">Calculate</button><button class="btn sec" id="x">Cancel</button>`);
-  const read = () => { p.age = $('#c_age').value; p.height = $('#c_h').value; p.weight = $('#c_w').value; p.act = +$('#c_act').value; };
+  const read = () => { p.age = $('#c_age').value; p.height = $('#c_h').value; p.weight = $('#c_w').value; p.act = +$('#c_act').value; p.gym = $('#c_gym').checked; };
   const hint = () => {
     const el = $('#c_hint'); if (!el) return;
     read();
@@ -485,13 +491,14 @@ function showCalc(p, r){
   open(`<h2 style="margin-top:0">Your daily targets</h2>
     <div class="cbig"><b>${r.kcal}</b> <span>kcal / day</span></div>
     <div class="cbig sm"><b>${r.protein}</b> <span>g protein / day</span></div>
+    <div class="a-sub" style="text-align:center;color:#111;font-weight:600">Carbs ${r.carbs} g · Fat ${r.fat} g${r.gym ? ' · training plan' : ''}</div>
     ${p.goal === 'lose' ? `<div class="a-sub" style="text-align:center;color:#111;font-weight:600">Expect to lose about ${r.perWeek.toFixed(1)} kg per week</div>` : ''}
     <div class="a-sub" style="text-align:center">Eating around ${r.tdee} kcal a day keeps your weight the same. (Your body burns about ${r.bmr} kcal just at rest.)</div>
     ${r.floored ? `<div class="cwarn">Your target was raised to ${r.floor} kcal, the lowest generally recommended without medical supervision.</div>` : ''}
     <div class="cnote">This is an estimate, not medical advice. Everyone's metabolism differs, so watch your weight for 2–3 weeks and adjust your goal if it isn't moving as you expect. Recalculate after losing or gaining about 5 kg. If you're pregnant, have a medical condition, or have a history of disordered eating, talk to a doctor or dietitian first.</div>
     <button class="btn" id="c_use">Use these goals</button><button class="btn sec" id="c_back">Edit my answers</button>`);
   $('#c_back').onclick = () => openCalc(p);
-  $('#c_use').onclick = () => { cache.goal = r.kcal; cache.pgoal = r.protein; cache.profile = { ...p }; saveSettings(); close(); render(); };
+  $('#c_use').onclick = () => { cache.goal = r.kcal; cache.pgoal = r.protein; cache.profile = { ...p, fatPct: r.fatPct }; saveSettings(); close(); render(); };
 }
 
 // ---- calendar date picker ----

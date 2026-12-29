@@ -113,6 +113,15 @@ h2.qh{display:flex;justify-content:space-between;align-items:baseline}
 .a2l svg{vertical-align:-5px;margin:0 2px}
 .a2a{margin-top:12px;color:#007aff;font-size:13px;font-weight:600;text-align:right;padding-right:14px}
 .a2a i{display:block;font-style:normal;font-size:22px;animation:bob 1.1s ease-in-out infinite}
+.seg{display:flex;gap:6px;margin:4px 0 10px}
+.seg button{flex:1;padding:11px 4px;border-radius:12px;border:1.5px solid #e2e2e6;background:#fafafa;font-size:14px;font-weight:600;cursor:pointer;color:#111}
+.seg button.on{background:#111;color:#fff;border-color:#111}
+.cl{display:block;font-size:12px;color:#777;margin:10px 0 4px}
+select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:16px;background:#fff;color:#111}
+.cbig{text-align:center;margin:8px 0 2px}.cbig b{font-size:52px;font-weight:800;line-height:1}.cbig span{font-size:16px;color:#777}
+.cbig.sm b{font-size:30px}
+.cnote{font-size:12px;color:#888;line-height:1.45;margin:10px 0}
+.cwarn{background:#fff6e0;color:#8a5a00;font-size:13px;border-radius:12px;padding:10px;margin:8px 0}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
@@ -147,9 +156,16 @@ h2.qh{display:flex;justify-content:space-between;align-items:baseline}
 const $ = s => document.querySelector(s);
 // ---- cloud-backed store (Supabase) with a local copy for instant UI ----
 let sb, uid = null;
-const cache = { logs: [], goal: 2000, pgoal: null };
+const cache = { logs: [], goal: 2000, pgoal: null, profile: null };
 const syncFail = ({ error }) => { if (error) { console.error(error); $('#syncerr').style.display = 'block'; setTimeout(() => $('#syncerr').style.display = 'none', 4000); } };
-const saveSettings = () => sb.from('settings').upsert({ user_id: uid, goal: cache.goal, pgoal: cache.pgoal }).then(syncFail);
+const saveSettings = () => {
+  const row = { user_id: uid, goal: cache.goal, pgoal: cache.pgoal };
+  if (cache.profile) { row.profile = cache.profile; localStorage['profile_' + uid] = JSON.stringify(cache.profile); }
+  sb.from('settings').upsert(row).then(res => {
+    if (res.error && row.profile) { delete row.profile; sb.from('settings').upsert(row).then(syncFail); }  // 'profile' column not added yet: still save the goals
+    else syncFail(res);
+  });
+};
 const store = {
   get logs(){ return cache.logs; },
   set logs(v){
@@ -173,6 +189,7 @@ async function loadRemote(){
   if (m.error) throw m.error;
   cache.logs = m.data.map(r => r.data);
   cache.goal = s.data?.goal || 2000; cache.pgoal = s.data?.pgoal || null;
+  cache.profile = s.data?.profile || JSON.parse(localStorage['profile_' + uid] || 'null');
   localStorage['logs_' + uid] = JSON.stringify(cache.logs);
 }
 const dayKey = d => new Date(d).toLocaleDateString('en-CA');
@@ -180,6 +197,11 @@ let selected = dayKey(Date.now());
 const GOALS = { protein: .25, carbs: .5, fat: .25 }; // share of calories; 4/4/9 kcal per g
 const KCAL = { protein: 4, carbs: 4, fat: 9 };
 const COLORS = { protein: '#e5484d', carbs: '#f5a524', fat: '#3b82f6' };
+
+function macroTarget(k, goal){
+  const pg = store.pgoal, fat = Math.round(goal * .27 / 9);
+  return k === 'protein' ? pg : k === 'fat' ? fat : Math.max(0, Math.round((goal - pg * 4 - fat * 9) / 4));
+}
 
 function render(){
   const logs = store.logs, goal = store.goal;
@@ -203,7 +225,7 @@ function render(){
   $('#leftLbl').textContent = (left >= 0 ? 'Calories left' : 'Calories over') + (selected === todayK ? '' : ' · ' + new Date(selected + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
   $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
   $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
-    const target = k === 'protein' ? store.pgoal : goal * GOALS[k] / KCAL[k], v = tot(k);
+    const target = macroTarget(k, goal), v = tot(k);
     return `<div class="macro"><b>${v}g</b><span>${k[0].toUpperCase() + k.slice(1)} (of ${Math.round(target)}g)</span><div class="bar"><div style="width:${Math.min(100, v / target * 100)}%;background:${COLORS[k]}"></div></div></div>`;
   }).join('');
   $('#list').innerHTML = today.length ? today.map(l => `
@@ -400,6 +422,65 @@ function openMeal(m, err){
   draw();
 }
 
+// ---- goal calculator (Mifflin-St Jeor + activity factor) ----
+const ACT = [
+  { f: 1.2,   t: 'Sedentary',         d: 'Desk job, little or no exercise' },
+  { f: 1.375, t: 'Lightly active',    d: 'Light exercise 1–3 days a week' },
+  { f: 1.55,  t: 'Moderately active', d: 'Exercise 3–5 days a week' },
+  { f: 1.725, t: 'Very active',       d: 'Hard exercise 6–7 days a week' },
+];
+const PACE = { gentle: .10, steady: .15, faster: .20 };
+function calcGoals(p){
+  const w = +p.weight, hgt = +p.height, a = +p.age, male = p.sex === 'm';
+  const bmr = 10 * w + 6.25 * hgt - 5 * a + (male ? 5 : -161);
+  const tdee = bmr * ACT[p.act].f;
+  let kcal = p.goal === 'lose' ? tdee * (1 - PACE[p.pace]) : p.goal === 'gain' ? tdee * 1.10 : tdee;
+  const floor = male ? 1500 : 1200;
+  const floored = p.goal === 'lose' && kcal < floor;
+  if (floored) kcal = floor;
+  const perKg = p.goal === 'lose' ? 2.0 : p.goal === 'gain' ? 1.8 : 1.6;
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal: Math.round(kcal / 10) * 10, protein: Math.round(w * perKg), floored, floor };
+}
+function openCalc(p0){
+  const p = { sex: 'm', age: '', height: '', weight: '', act: 1, goal: 'lose', pace: 'steady', ...(cache.profile || {}), ...(p0 || {}) };
+  const seg = (name, opts) => `<div class="seg" data-n="${name}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(p[name]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  open(`<h2 style="margin-top:0">Calculate my goals</h2>
+    <div class="a-sub">Uses the Mifflin-St Jeor equation, the most accurate common formula for adults.</div>
+    <span class="cl">Sex</span>${seg('sex', [['m', 'Male'], ['f', 'Female']])}
+    <div class="row"><label>Age<input id="c_age" type="number" inputmode="numeric" value="${p.age}"></label>
+      <label>Height (cm)<input id="c_h" type="number" inputmode="decimal" value="${p.height}"></label>
+      <label>Weight (kg)<input id="c_w" type="number" inputmode="decimal" value="${p.weight}"></label></div>
+    <span class="cl">Activity level — if unsure, pick the lower one</span>
+    <select class="sl" id="c_act">${ACT.map((a, i) => `<option value="${i}" ${+p.act === i ? 'selected' : ''}>${a.t} — ${a.d}</option>`).join('')}</select>
+    <span class="cl">Goal</span>${seg('goal', [['lose', 'Lose weight'], ['maintain', 'Maintain'], ['gain', 'Gain']])}
+    ${p.goal === 'lose' ? `<span class="cl">Pace</span>${seg('pace', [['gentle', 'Gentle'], ['steady', 'Steady'], ['faster', 'Faster']])}` : ''}
+    <div class="a-err" id="c_err"></div>
+    <button class="btn" id="c_go">Calculate</button><button class="btn sec" id="x">Cancel</button>`);
+  const read = () => { p.age = $('#c_age').value; p.height = $('#c_h').value; p.weight = $('#c_w').value; p.act = +$('#c_act').value; };
+  document.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); p[sg.dataset.n] = b.dataset.v; openCalc(p); }));
+  $('#x').onclick = close;
+  $('#c_go').onclick = () => {
+    read();
+    const err = m => { $('#c_err').textContent = m; };
+    if (!(+p.age >= 18)) return err('This calculator is for adults aged 18 and over.');
+    if (+p.age > 100) return err('Enter a valid age.');
+    if (!(+p.height >= 120 && +p.height <= 230)) return err('Enter your height in cm (120–230).');
+    if (!(+p.weight >= 30 && +p.weight <= 300)) return err('Enter your weight in kg (30–300).');
+    showCalc(p, calcGoals(p));
+  };
+}
+function showCalc(p, r){
+  open(`<h2 style="margin-top:0">Your daily targets</h2>
+    <div class="cbig"><b>${r.kcal}</b> <span>kcal / day</span></div>
+    <div class="cbig sm"><b>${r.protein}</b> <span>g protein / day</span></div>
+    <div class="a-sub" style="text-align:center">Maintenance ≈ ${r.tdee} kcal · BMR ≈ ${r.bmr} kcal</div>
+    ${r.floored ? `<div class="cwarn">Your target was raised to ${r.floor} kcal, the lowest generally recommended without medical supervision.</div>` : ''}
+    <div class="cnote">This is an estimate, not medical advice. Everyone's metabolism differs, so watch your weight for 2–3 weeks and adjust your goal if it isn't moving as you expect. Recalculate after losing or gaining about 5 kg. If you're pregnant, have a medical condition, or have a history of disordered eating, talk to a doctor or dietitian first.</div>
+    <button class="btn" id="c_use">Use these goals</button><button class="btn sec" id="c_back">Edit my answers</button>`);
+  $('#c_back').onclick = () => openCalc(p);
+  $('#c_use').onclick = () => { cache.goal = r.kcal; cache.pgoal = r.protein; cache.profile = { ...p }; saveSettings(); close(); render(); };
+}
+
 // ---- calendar date picker ----
 let calMonth = null;
 function openCalendar(){ const s = new Date(selected + 'T12:00:00'); calMonth = new Date(s.getFullYear(), s.getMonth(), 1); drawCal(); }
@@ -430,10 +511,12 @@ $('#gear').onclick = () => {
   open(`<h2 style="margin-top:0">Daily goals</h2>
     <div class="row"><label>Calories (kcal)<input id="g" type="number" inputmode="numeric" value="${store.goal}"></label>
     <label>Protein (g)<input id="pg" type="number" inputmode="numeric" value="${store.pgoal}"></label></div>
+    <button class="btn sec" id="calc" style="margin-bottom:6px">🧮 Calculate my goals</button>
     <button class="btn" id="sg">Save</button><button class="btn sec" id="x">Cancel</button>
     <p style="font-size:12px;color:#888;text-align:center;margin:14px 0 8px">Signed in as ${esc(email)}</p>
     <button class="btn del" id="so">Sign out</button>`);
   $('#x').onclick = close;
+  $('#calc').onclick = () => openCalc();
   $('#so').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $('#sg').onclick = () => {
     store.goal = Math.max(500, +$('#g').value || 2000);

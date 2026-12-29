@@ -63,7 +63,7 @@ h2{font-size:17px;margin:18px 0 10px}
 <h1>SnapCal</h1>
 <div class="days" id="days"></div>
 <div class="card hero">
-  <div><div class="big" id="left">0</div><div class="sub" id="leftLbl">LALALCalories left</div></div>
+  <div><div class="big" id="left">0</div><div class="sub" id="leftLbl">Calories left</div></div>
   <div class="donut" id="donut"><i>🔥</i></div>
 </div>
 <div class="macros" id="macros"></div>
@@ -105,7 +105,7 @@ function render(){
   const tot = k => Math.round(today.reduce((a, l) => a + (l[k] || 0), 0));
   const cal = tot('calories'), left = goal - cal;
   $('#left').textContent = Math.abs(left);
-  $('#leftLbl').textContent = left >= 0 ? 'LALALALALALACalories left' : 'Calories over';
+  $('#leftLbl').textContent = left >= 0 ? 'Calories left' : 'Calories over';
   $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
   $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
     const target = k === 'protein' ? store.pgoal : goal * GOALS[k] / KCAL[k], v = tot(k);

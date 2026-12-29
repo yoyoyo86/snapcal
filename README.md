@@ -11,7 +11,7 @@ node server.js
 - No dependencies (Node 18+).
 - Logs and goal are stored in the browser's localStorage.
 - On a phone: serve over HTTPS (e.g. `cloudflared tunnel --url http://localhost:3000`), open it, and "Add to Home Screen". The camera button opens the native camera.
-- Uses OpenRouter; override the model with `MODEL` (any vision-capable model, default `google/gemini-2.5-flash`).
+- Uses OpenRouter; override the model with `MODEL` (any vision-capable model, default `anthropic/claude-haiku-5.5`).
 
 ## Accounts & sync (Supabase)
 1. Create a free project at supabase.com. In **SQL Editor**, run `schema.sql`.

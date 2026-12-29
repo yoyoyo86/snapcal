@@ -128,6 +128,10 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 .macro b small{font-size:13px;font-weight:600;color:#888}
 .it .ml b{font-size:14px;color:#111}
 .it .mm{font-size:12px;color:#777;margin-top:2px}
+.phs{display:flex;gap:6px;margin-bottom:12px}
+.phs img{flex:1;min-width:0;width:auto;height:130px;margin:0;border-radius:12px;object-fit:cover}
+.addrow{display:flex;gap:8px;margin-bottom:10px}
+.addrow .btn{flex:1;margin:0;padding:10px;font-size:15px}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
@@ -142,7 +146,7 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 <h1>SnapCal<span id="todayPill" hidden>Today ↩</span></h1>
 <div class="days" id="days"></div>
 <div class="card hero">
-  <div><div class="big" id="bigline"><span id="left">0</span><small id="goalOf"> / 2000 kcal</small></div><div class="sub" id="leftLbl">Calories eaten</div></div>
+  <div><div class="big" id="bigline"><span id="left">0</span><small id="goalOf"> / 2000 kcal</small></div><div class="sub" id="leftLbl">Calories</div></div>
   <div class="donut" id="donut"><i>🔥</i></div>
 </div>
 <div class="macros" id="macros"></div>
@@ -152,6 +156,7 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 <div id="list"></div>
 
 <input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file2" accept="image/*" hidden>
 <button class="fab" id="add">＋ Snap food</button>
 
 <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
@@ -231,7 +236,7 @@ function render(){
   $('#left').textContent = cal.toLocaleString();
   $('#goalOf').textContent = ' / ' + goal.toLocaleString() + ' kcal';
   $('#bigline').classList.toggle('over', left < 0);
-  $('#leftLbl').textContent = 'Calories eaten' + (selected === todayK ? '' : ' · ' + new Date(selected + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
+  $('#leftLbl').textContent = 'Calories' + (selected === todayK ? '' : ' · ' + new Date(selected + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
   $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
   $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
     const target = macroTarget(k, goal), v = tot(k);
@@ -267,7 +272,7 @@ function renderQuick(){
 function relog(id){
   const l = store.logs.find(x => x.id === id); if (!l) return;
   const items = (l.items || [{ name: l.name, calories: l.calories, protein: l.protein, carbs: l.carbs, fat: l.fat }]).map(i => ({ ...i, pct: 100 }));
-  openMeal({ id: null, img: l.img, name: l.name, ts: tsForSelected(), fav: !!l.fav, note: '', items });
+  openMeal({ id: null, img: l.img, imgs: l.imgs, name: l.name, ts: tsForSelected(), fav: !!l.fav, note: '', items });
 }
 // foods the user renamed after the AI named them, most frequent first (sent as hints on the next scan)
 function correctionHints(){
@@ -280,6 +285,7 @@ function correctionHints(){
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const open = html => { $('#panel').innerHTML = html; $('#sheet').classList.add('open'); };
+let editorSeq = 0;      // identifies the currently open meal editor
 let closeHook = null;   // one-shot callback for when the current sheet flow is dismissed
 const close = () => {
   $('#sheet').classList.remove('open');
@@ -366,12 +372,15 @@ const mlHtml = i => i.fresh ? '<b>will be estimated</b>' : `<b>${scaled(i, 'calo
 const sumOf = (items, k) => Math.round(items.reduce((a, i) => a + (i[k] || 0) * (i.pct ?? 100) / 100, 0));
 function openMeal(m, err){
   const cur = { ...m, items: m.items.map(i => ({ ...i })) };
+  const seq = ++editorSeq;
+  const alive = () => seq === editorSeq && $('#sheet').classList.contains('open');   // false once the sheet is closed or replaced
+  cur.photos = [m.img, ...(m.imgs || [])].filter(Boolean);   // first photo + any added later (max 3)
   cur.orig = cur.items.map(i => i.name);       // names the AI gave (to detect edits)
   cur.note = m.note || ''; cur.origNote = cur.note;
   const grab = () => { cur.name = $('#f_name').value; cur.note = $('#f_note').value; cur.fav = $('#f_fav').checked; };
   const dirty = () => cur.items.length !== cur.orig.length || cur.items.some((i, k) => i.name.trim() !== cur.orig[k]) || cur.items.some(i => i.fresh) || (cur.note || '').trim() !== (cur.origNote || '').trim();
   const draw = () => {
-    open(`${cur.img ? `<img src="${cur.img}">` : ''}
+    open(`${cur.photos.length > 1 ? `<div class="phs">${cur.photos.map(p => `<img src="${p}">`).join('')}</div>` : cur.photos[0] ? `<img src="${cur.photos[0]}">` : ''}
       <input id="f_name" placeholder="Meal name" value="${esc(cur.name)}">
       <div style="height:10px"></div>
       ${err ? `<p style="color:#c00;margin-bottom:8px">${esc(err)}</p>` : ''}
@@ -379,7 +388,8 @@ function openMeal(m, err){
         <div class="top"><input class="in" placeholder="Food" value="${esc(i.name)}"><button class="rm" title="Remove">✕</button></div>
         <div class="bot"><div class="ml">${mlHtml(i)}</div>
         <span class="pc">Ate <input type="number" inputmode="numeric" min="0" max="200" value="${i.pct}">%</span></div></div>`).join('')}
-      <button class="btn sec" id="addi" style="margin:0 0 10px;padding:10px">＋ Add food</button>
+      <div class="addrow"><button class="btn sec" id="addi">＋ Add food</button>
+        ${cur.photos.length < 3 ? `<button class="btn sec" id="addp">📷 Add from photo</button>` : ''}</div>
       <input id="f_note" placeholder="Add a note (optional) — e.g. no sugar, large portion" maxlength="200" value="${esc(cur.note || '')}">
       <label class="favrow"><input type="checkbox" id="f_fav" ${cur.fav ? 'checked' : ''}> ⭐ Save to Quick add</label>
       <div class="tot"><span><b id="tc">${sumOf(cur.items, 'calories')}</b> kcal</span>
@@ -408,6 +418,7 @@ function openMeal(m, err){
     });
     $('#f_name').oninput = e => { cur.name = e.target.value; };
     $('#f_note').oninput = e => { cur.note = e.target.value; sync(); };
+    if ($('#addp')) $('#addp').onclick = () => { grab(); $('#file2').click(); };
     $('#addi').onclick = () => { grab(); cur.items.push({ name: '', calories: 0, protein: 0, carbs: 0, fat: 0, pct: 100, fresh: true }); cur.orig.push(null); draw(); };
     $('#x').onclick = close;
     if (m.id) $('#del').onclick = () => { if (!confirm('Delete this meal?')) return; store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
@@ -419,20 +430,39 @@ function openMeal(m, err){
         cur.items = cur.items.filter(i => i.name.trim());
         $('#go').disabled = true; $('#go').textContent = 'Recalculating…';
         try {
-          const r = await callApi({ image: cur.img, dish: cur.name, items: names, note: cur.note });
+          const r = await callApi({ images: cur.photos, dish: cur.name, items: names, note: cur.note });
           const d = await r.json(); if (d.error) throw new Error(d.error);
           cur.items = names.map((n, k) => ({ ...(d.items[k] || {}), name: n, calories: d.items[k]?.calories || 0, pct: cur.items[k]?.pct ?? 100, ai: cur.items[k]?.ai }));
           cur.orig = cur.items.map(i => i.name); cur.origNote = cur.note; err = '';
         } catch (e) { err = e.message; }
+        if (!alive()) return;
         draw(); return;
       }
       grab();
-      const rec = { id: m.id || crypto.randomUUID(), img: await thumb(cur.img), ts: cur.ts, name: cur.name || cur.items[0]?.name || 'Meal', fav: !!cur.fav, note: cur.note || '',
+      const rec = { id: m.id || crypto.randomUUID(), img: await thumb(cur.photos[0]), imgs: await Promise.all(cur.photos.slice(1).map(p => thumb(p))), ts: cur.ts, name: cur.name || cur.items[0]?.name || 'Meal', fav: !!cur.fav, note: cur.note || '',
         items: cur.items.map(({ fresh, ...i }) => i),
         calories: sumOf(cur.items, 'calories'), protein: sumOf(cur.items, 'protein'), carbs: sumOf(cur.items, 'carbs'), fat: sumOf(cur.items, 'fat') };
       store.logs = [...store.logs.filter(l => l.id !== rec.id), rec];
       selected = dayKey(rec.ts); close(); render();
     };
+  };
+  $('#file2').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f || !alive() || cur.photos.length >= 3) return;
+    const b = $('#addp'); if (b) { b.disabled = true; b.textContent = 'Analyzing…'; }
+    try {
+      const img = await shrink(f);
+      const r = await callApi({ image: img, hints: correctionHints() });
+      const d = await r.json(); if (d.error) throw new Error(d.error);
+      if (!d.items?.length) throw new Error('No food found in that photo.');
+      if (!alive()) return;                            // editor was closed while we were analyzing
+      grab();
+      cur.photos.push(img);
+      cur.items.push(...d.items.map(i => ({ ...i, pct: 100, ai: i.name })));
+      cur.orig.push(...d.items.map(i => i.name));
+      if (!cur.name) cur.name = d.name || '';
+      err = '';
+    } catch (ex) { if (!alive()) return; err = ex.message; }
+    draw();
   };
   draw();
 }

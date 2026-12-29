@@ -15,19 +15,20 @@ function extras(note, hints) {
   return out;
 }
 
-function recalcPrompt(dish, items, note) {
+function recalcPrompt(dish, items, note, nPhotos = 1) {
   return `You are a nutrition analyst. The user corrected the food items in this meal photo${dish ? ` (dish: "${dish}")` : ''}.
 Treat these names as ground truth, in this order: ${JSON.stringify(items)}.
-Use the image to judge portion size, and estimate nutrition for the FULL visible portion of each item (macros in grams), reflecting the cooking method in each name (e.g. roasted vs steamed).
+${nPhotos > 1 ? `The ${nPhotos} photos show different parts of the SAME meal; use whichever photo shows each item. ` : ''}Use the image${nPhotos > 1 ? 's' : ''} to judge portion size, and estimate nutrition for the FULL visible portion of each item (macros in grams), reflecting the cooking method in each name (e.g. roasted vs steamed).
 Respond with ONLY a JSON object, no prose, in this shape, with exactly ${items.length} items in the same order and with the same names:
 ${SHAPE}${extras(note)}`;
 }
 
-async function analyze({ image, dish, items, note, hints }) {
+async function analyze({ image, images, dish, items, note, hints }) {
   const KEY = process.env.OPENROUTER_API_KEY;
   if (!KEY) throw new Error('OPENROUTER_API_KEY is not set');
-  if (!/^data:image\/[a-z+]+;base64,/i.test(image || '')) throw new Error('Invalid image');
-  const text = Array.isArray(items) && items.length ? recalcPrompt(dish, items.map(x => clip(x, 80)), note) : PROMPT + extras(note, hints);
+  const list = (Array.isArray(images) && images.length ? images : [image]).slice(0, 3);
+  if (!list.every(u => /^data:image\/[a-z+]+;base64,/i.test(u || ''))) throw new Error('Invalid image');
+  const text = Array.isArray(items) && items.length ? recalcPrompt(dish, items.map(x => clip(x, 80)), note, list.length) : PROMPT + extras(note, hints);
   const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
@@ -35,7 +36,7 @@ async function analyze({ image, dish, items, note, hints }) {
       model: process.env.MODEL || 'anthropic/claude-haiku-5.5',
       max_tokens: 1000,
       messages: [{ role: 'user', content: [
-        { type: 'image_url', image_url: { url: image } },
+        ...list.map(url => ({ type: 'image_url', image_url: { url } })),
         { type: 'text', text },
       ] }],
     }),

@@ -333,7 +333,6 @@ $('#gear').onclick = () => {
 // ---- auth + boot ----
 let email = '';
 let authEmail = '';
-let recovering = location.hash.includes('type=recovery');
 function showAuth(msg = '', view = 'in'){ close(); $('#auth').style.display = 'block'; authView(view, msg); }
 async function start(session){
   uid = session.user.id; email = session.user.email || '';
@@ -354,20 +353,12 @@ function authView(v, msg = ''){
   const err = `<div class="a-err" id="a_msg">${esc(msg)}</div>`;
   const V = {
     in: `<h2>Welcome back</h2><div class="a-sub">Sign in to see your meals.</div>${em}${pw('current-password', 'Your password')}
-      <div class="a-row"><span class="a-link" data-go="forgot">Forgot password?</span></div>${err}
+      ${err}
       <button class="btn" id="a_go">Sign in</button>
       <div class="a-foot">New to SnapCal? <span class="a-link" data-go="up">Create account</span></div>`,
     up: `<h2>Create your account</h2><div class="a-sub">Your meals sync across all your devices.</div>${em}${pw('new-password', 'At least 6 characters')}${err}
       <button class="btn" id="a_go">Create account</button>
       <div class="a-foot">Already have an account? <span class="a-link" data-go="in">Sign in</span></div>`,
-    forgot: `<h2>Reset your password</h2><div class="a-sub">Enter your email and we'll send you a link to choose a new one.</div>${em}${err}
-      <button class="btn" id="a_go">Send reset link</button>
-      <div class="a-foot"><span class="a-link" data-go="in">← Back to sign in</span></div>`,
-    sent: `<div class="a-ok">📬</div><h2 style="text-align:center">Check your email</h2>
-      <div class="a-sub" style="text-align:center">We sent a link to <b>${esc(authEmail)}</b>. Open it to continue, then sign in.</div>
-      <button class="btn" data-go="in" style="margin-top:18px">Back to sign in</button>`,
-    reset: `<h2>Choose a new password</h2><div class="a-sub">Pick something you'll remember.</div>${pw('new-password', 'At least 6 characters')}${err}
-      <button class="btn" id="a_go">Update password</button>`,
   };
   $('#av').innerHTML = V[v];
   $('#av').dataset.view = v;
@@ -384,9 +375,9 @@ async function authSubmit(){
   const fail = m => { $('#a_msg').textContent = m; };
   if (em) authEmail = em;
   fail('');
-  if (v !== 'reset' && !/^\S+@\S+\.\S+$/.test(em)) return fail('Enter a valid email address.');
-  if ((v === 'in' || v === 'up' || v === 'reset') && !pw) return fail('Enter your password.');
-  if ((v === 'up' || v === 'reset') && pw.length < 6) return fail('Password must be at least 6 characters.');
+  if (!/^\S+@\S+\.\S+$/.test(em)) return fail('Enter a valid email address.');
+  if (!pw) return fail('Enter your password.');
+  if (v === 'up' && pw.length < 6) return fail('Password must be at least 6 characters.');
   btn.disabled = true; btn.textContent = 'Please wait…';
   try {
     if (v === 'in') {
@@ -394,19 +385,10 @@ async function authSubmit(){
       if (error) throw error; return start(data.session);
     }
     if (v === 'up') {
-      const { data, error } = await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin + '/confirmed.html' } });
+      const { data, error } = await sb.auth.signUp({ email: em, password: pw, });
       if (error) throw error;
-      return data.session ? start(data.session) : authView('sent');
-    }
-    if (v === 'forgot') {
-      const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin });
-      if (error) throw error; return authView('sent');
-    }
-    if (v === 'reset') {
-      const { error } = await sb.auth.updateUser({ password: pw });
-      if (error) throw error;
-      recovering = false; history.replaceState(null, '', location.pathname);
-      const { data: { session } } = await sb.auth.getSession(); return start(session);
+      if (!data.session) throw new Error('Account created — please sign in.');
+      return start(data.session);
     }
   } catch (e) { fail(friendly(e.message || String(e))); btn.disabled = false; btn.textContent = label; }
 }
@@ -414,9 +396,7 @@ async function authSubmit(){
   const c = window.SNAPCAL || {};
   if (!c.SUPABASE_URL || c.SUPABASE_URL.startsWith('YOUR')) return showAuth('App not configured yet (public/config.js).');
   sb = supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY);
-  sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; showAuth('', 'reset'); } });
   const { data: { session } } = await sb.auth.getSession();
-  if (recovering && session) return showAuth('', 'reset');
   session ? start(session) : showAuth();
 })();
 </script>

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>SnapCal</title>
 <meta name="apple-mobile-web-app-title" content="SnapCal">
 <style>
@@ -98,6 +98,21 @@ h2.qh{display:flex;justify-content:space-between;align-items:baseline}
 .cl-d.has::after{content:"";position:absolute;bottom:5px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:#2fa84f}
 .cl-d.sel.has::after{background:#fff}
 .cl-d:disabled{color:#ccc;cursor:default}
+@keyframes up{from{transform:translateY(48px);opacity:0}to{transform:none;opacity:1}}
+.sheet.open .panel{animation:up .28s ease-out}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(7px)}}
+.a2{text-align:center}
+.a2i{width:72px;height:72px;border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.2);margin-bottom:10px}
+.a2 h2{margin:0}
+.a2s{color:#777;font-size:14px;margin:6px 0 16px}
+.a2w{background:#fff6e0;color:#8a5a00;font-size:13px;border-radius:12px;padding:10px;margin-bottom:12px;text-align:left;line-height:1.4}
+.a2l{list-style:none;padding:4px 14px;margin:0 0 14px;background:#f6f6f8;border-radius:16px;text-align:left}
+.a2l li{display:flex;align-items:center;gap:12px;padding:11px 0;font-size:15px;line-height:1.35}
+.a2l li+li{border-top:1px solid #e8e8ea}
+.a2n{flex:none;width:26px;height:26px;border-radius:50%;background:#111;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+.a2l svg{vertical-align:-5px;margin:0 2px}
+.a2a{margin-top:12px;color:#007aff;font-size:13px;font-weight:600}
+.a2a i{display:block;font-style:normal;font-size:22px;animation:bob 1.1s ease-in-out infinite}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
@@ -417,7 +432,9 @@ $('#gear').onclick = () => {
     <label>Protein (g)<input id="pg" type="number" inputmode="numeric" value="${store.pgoal}"></label></div>
     <button class="btn" id="sg">Save</button><button class="btn sec" id="x">Cancel</button>
     <p style="font-size:12px;color:#888;text-align:center;margin:14px 0 8px">Signed in as ${esc(email)}</p>
+    ${isStandalone() ? '' : '<button class="btn sec" id="hs">📲 Add to Home Screen</button>'}
     <button class="btn del" id="so">Sign out</button>`);
+  if ($('#hs')) $('#hs').onclick = () => addToHome(true);
   $('#x').onclick = close;
   $('#so').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $('#sg').onclick = () => {
@@ -426,6 +443,30 @@ $('#gear').onclick = () => {
     close(); render();
   };
 };
+// ---- first-login "Add to Home Screen" nudge (iOS can't auto-install; we show the steps once) ----
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+function addToHome(force){
+  if (!force && (!isIOS() || isStandalone() || localStorage.a2hs_seen)) return;
+  localStorage.a2hs_seen = '1';
+  const inApp = !/Safari\//.test(navigator.userAgent);   // WhatsApp/Telegram/Instagram browsers can't install
+  const svg = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  open(`<div class="a2">
+    <img class="a2i" src="apple-touch-icon.png" alt="">
+    <h2>Add SnapCal to your Home Screen</h2>
+    <p class="a2s">Open it like a real app — full screen, one tap away.</p>
+    ${inApp ? `<div class="a2w">⚠️ You're in an in-app browser. Tap <b>•••</b> or the compass icon, choose <b>Open in Safari</b>, then follow these steps.</div>` : ''}
+    <ol class="a2l">
+      <li><span class="a2n">1</span><span>Tap the <b>Share</b> button ${svg('<path d="M12 3v12M8 7l4-4 4 4"/><path d="M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/>')} in Safari</span></li>
+      <li><span class="a2n">2</span><span>Scroll down and tap <b>Add to Home Screen</b> ${svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>')}</span></li>
+      <li><span class="a2n">3</span><span>Tap <b>Add</b> in the top corner. Done! 🎉</span></li>
+    </ol>
+    <button class="btn" id="a2ok">Got it</button>
+    <button class="btn sec" id="a2no">Maybe later</button>
+    ${inApp ? '' : '<div class="a2a">The Share button is in the bar below<i>⌄</i></div>'}
+  </div>`);
+  $('#a2ok').onclick = $('#a2no').onclick = close;
+}
 // ---- auth + boot ----
 let email = '';
 let authEmail = '';
@@ -436,6 +477,7 @@ async function start(session){
   try { await loadRemote(); }
   catch (e) { console.error(e); cache.logs = JSON.parse(localStorage['logs_' + uid] || '[]'); syncFail({ error: e }); }
   render();
+  setTimeout(addToHome, 900);
 }
 const friendly = m => /invalid login/i.test(m) ? 'Wrong email or password.'
   : /not confirmed/i.test(m) ? 'Please confirm your email first — check your inbox.'

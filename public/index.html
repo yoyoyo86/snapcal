@@ -673,6 +673,12 @@ function authView(v, msg = ''){
     up: `<h2>Create your account</h2><div class="a-sub">Your meals sync across all your devices.</div>${em}${pw('new-password', 'At least 6 characters')}${err}
       <button class="btn" id="a_go">Create account</button>
       <div class="a-foot">Already have an account? <span class="a-link" data-go="in">Sign in</span></div>`,
+    code: `<h2>Check your email</h2><div class="a-sub">We sent a 6-digit code to <b>${esc(authEmail)}</b>. Enter it below.</div>
+      <label class="a-l" for="a_code">Code</label><input id="a_code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" style="letter-spacing:6px;font-size:22px;text-align:center">
+      ${err}
+      <button class="btn" id="a_go">Verify</button>
+      <div class="a-foot">No email? Check spam, or <span class="a-link" id="a_resend">resend the code</span></div>
+      <div class="a-foot"><span class="a-link" data-go="in">Back to sign in</span></div>`,
   };
   $('#av').innerHTML = V[v];
   $('#av').dataset.view = v;
@@ -680,13 +686,26 @@ function authView(v, msg = ''){
   const eye = $('#a_eye'); if (eye) eye.onclick = () => { const p = $('#a_pw'); p.type = p.type === 'password' ? 'text' : 'password'; };
   $('#av').querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') authSubmit(); });
   const go = $('#a_go'); if (go) go.onclick = authSubmit;
-  const first = $('#a_email') || $('#a_pw'); if (first && !first.value) first.focus();
+  const rs = $('#a_resend'); if (rs) rs.onclick = async () => {
+    rs.textContent = 'sending…';
+    const { error } = await sb.auth.resend({ type: 'signup', email: authEmail });
+    $('#a_msg').textContent = error ? friendly(error.message) : 'New code sent.'; rs.textContent = 'resend the code';
+  };
+  const first = $('#a_code') || $('#a_email') || $('#a_pw'); if (first && !first.value) first.focus();
 }
 
 async function authSubmit(){
   const v = $('#av').dataset.view, btn = $('#a_go'), label = btn.textContent;
-  const em = $('#a_email')?.value.trim() || '', pw = $('#a_pw')?.value || '';
   const fail = m => { $('#a_msg').textContent = m; };
+  if (v === 'code') {
+    const token = $('#a_code').value.replace(/\D/g, '');
+    if (token.length < 6) return fail('Enter the 6-digit code from your email.');
+    btn.disabled = true; btn.textContent = 'Checking…';
+    const { data, error } = await sb.auth.verifyOtp({ email: authEmail, token, type: 'signup' });
+    if (error || !data.session) { fail(/expired|invalid/i.test(error?.message || '') ? 'That code is wrong or expired — resend a new one.' : friendly(error?.message || 'Could not verify.')); btn.disabled = false; btn.textContent = label; return; }
+    return start(data.session);
+  }
+  const em = $('#a_email')?.value.trim() || '', pw = $('#a_pw')?.value || '';
   if (em) authEmail = em;
   fail('');
   if (!/^\S+@\S+\.\S+$/.test(em)) return fail('Enter a valid email address.');
@@ -696,12 +715,13 @@ async function authSubmit(){
   try {
     if (v === 'in') {
       const { data, error } = await sb.auth.signInWithPassword({ email: em, password: pw });
+      if (error && /not confirmed/i.test(error.message)) { await sb.auth.resend({ type: 'signup', email: em }); return authView('code', 'Please confirm your email — we sent you a new code.'); }
       if (error) throw error; return start(data.session);
     }
     if (v === 'up') {
       const { data, error } = await sb.auth.signUp({ email: em, password: pw, });
       if (error) throw error;
-      if (!data.session) throw new Error('Account created — please sign in.');
+      if (!data.session) return authView('code');
       return start(data.session);
     }
   } catch (e) { fail(friendly(e.message || String(e))); btn.disabled = false; btn.textContent = label; }

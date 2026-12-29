@@ -65,7 +65,7 @@ h2{font-size:17px;margin:18px 0 10px}
 #av h2{margin:0 0 4px;font-size:22px}
 .a-sub{color:#777;font-size:14px;margin-bottom:6px;line-height:1.45}
 .a-l{display:block;font-size:13px;font-weight:600;color:#444;margin:14px 0 6px}
-#auth input{width:100%;padding:14git add . && git commit -m "Add email confirmation page" && git pushpx;border:1.5px solid #e2e2e6;border-radius:12px;font-size:16px;background:#fafafa;outline:none;font-family:inherit}
+#auth input{width:100%;padding:14px;border:1.5px solid #e2e2e6;border-radius:12px;font-size:16px;background:#fafafa;outline:none;font-family:inherit}
 #auth input:focus{border-color:#111;background:#fff}
 .a-pw{position:relative}.a-pw input{padding-right:48px}
 .a-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:18px;padding:8px;cursor:pointer;opacity:.55}
@@ -75,6 +75,16 @@ h2{font-size:17px;margin:18px 0 10px}
 .a-foot{text-align:center;color:#777;font-size:14px;margin-top:20px}
 .a-ok{font-size:46px;text-align:center;margin-bottom:8px}
 .btn:disabled{opacity:.6}
+h2.qh{display:flex;justify-content:space-between;align-items:baseline}
+.qa{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;margin:0 -16px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+.qa::-webkit-scrollbar{display:none}
+.qc{flex:none;width:128px;background:#fff;border-radius:16px;padding:8px;box-shadow:0 1px 3px rgba(0,0,0,.05);cursor:pointer;position:relative}
+.qc img,.qc .ph{width:100%;height:76px;border-radius:10px;object-fit:cover;background:#eee;display:block}
+.qc .n{font-size:13px;font-weight:600;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qc .k{font-size:12px;color:#777}
+.qc .st{position:absolute;top:12px;right:12px;font-size:13px;background:rgba(255,255,255,.85);border-radius:10px;padding:0 4px}
+.favrow{display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0 12px;cursor:pointer}
+.favrow input{width:20px;height:20px;margin:0}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
@@ -92,6 +102,8 @@ h2{font-size:17px;margin:18px 0 10px}
   <div class="donut" id="donut"><i>🔥</i></div>
 </div>
 <div class="macros" id="macros"></div>
+<h2 class="qh" id="qh" hidden>Quick add <small style="font-weight:400;color:#888;font-size:12px">tap to log again</small></h2>
+<div class="qa" id="qa" hidden></div>
 <h2>Recently logged</h2>
 <div id="list"></div>
 
@@ -168,6 +180,40 @@ function render(){
       <div class="time">${new Date(l.ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</div>
     </div>`).join('') : '<div class="empty">No meals logged.<br>Tap “Snap food” to add one.</div>';
   document.querySelectorAll('.meal').forEach(e => e.onclick = () => openEdit(e.dataset.id));
+  renderQuick();
+}
+const tsForSelected = () => selected === dayKey(Date.now()) ? Date.now() : new Date(selected + 'T12:00:00').getTime();
+const sigOf = l => (l.items ? l.items.map(i => i.name.trim().toLowerCase()).join('|') : l.name.trim().toLowerCase());
+function quickList(){
+  const seen = new Set(), favs = [], rec = [];
+  for (const l of [...store.logs].sort((a, b) => b.ts - a.ts)) {
+    const s = sigOf(l); if (seen.has(s)) continue; seen.add(s);
+    (l.fav ? favs : rec).push(l);
+  }
+  return [...favs, ...rec].slice(0, 12);
+}
+function renderQuick(){
+  const q = quickList();
+  $('#qh').hidden = $('#qa').hidden = !q.length;
+  $('#qa').innerHTML = q.map(l => `<div class="qc" data-id="${l.id}">${l.img ? `<img src="${l.img}">` : '<div class="ph"></div>'}${l.fav ? '<span class="st">⭐</span>' : ''}
+    <div class="n">${esc(l.name)}</div><div class="k">${l.calories} kcal</div></div>`).join('');
+  document.querySelectorAll('.qc').forEach(e => e.onclick = () => relog(e.dataset.id));
+}
+function relog(id){
+  const l = store.logs.find(x => x.id === id); if (!l) return;
+  const items = (l.items || [{ name: l.name, calories: l.calories, protein: l.protein, carbs: l.carbs, fat: l.fat }]).map(i => ({ ...i, pct: 100 }));
+  openMeal({ id: null, img: l.img, name: l.name, ts: tsForSelected(), fav: !!l.fav, note: '', items });
+}
+// foods the user renamed after the AI named them, most frequent first (sent as hints on the next scan)
+function correctionHints(){
+  const m = new Map();
+  for (const l of store.logs) for (const i of (l.items || [])) {
+    if (i.ai && i.name && i.ai.trim().toLowerCase() !== i.name.trim().toLowerCase()) {
+      const k = i.ai.toLowerCase() + '→' + i.name;
+      m.set(k, { from: i.ai, to: i.name, n: (m.get(k)?.n || 0) + 1 });
+    }
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 12).map(({ from, to }) => ({ from, to }));
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const open = html => { $('#panel').innerHTML = html; $('#sheet').classList.add('open'); };
@@ -211,10 +257,10 @@ $('#file').onchange = async e => {
   const img = await shrink(f);
   open(`<img src="${img}"><div class="spin">🔍 Analyzing your meal…</div>`);
   try {
-    const r = await callApi({ image: img });
+    const r = await callApi({ image: img, hints: correctionHints() });
     const d = await r.json();
     if (d.error) throw new Error(d.error);
-    openMeal({ id: null, img, name: d.name || '', ts: Date.now(), items: (d.items || []).map(i => ({ ...i, pct: 100 })) });
+    openMeal({ id: null, img, name: d.name || '', ts: tsForSelected(), note: '', items: (d.items || []).map(i => ({ ...i, pct: 100, ai: i.name })) });
   } catch (err) {
     open(`<img src="${img}"><p style="color:#c00;margin-bottom:12px">${esc(err.message)}</p>
       <button class="btn" id="manual">Enter manually</button><button class="btn sec" id="x">Cancel</button>`);
@@ -252,7 +298,9 @@ const sumOf = (items, k) => Math.round(items.reduce((a, i) => a + (i[k] || 0) * 
 function openMeal(m, err){
   const cur = { ...m, items: m.items.map(i => ({ ...i })) };
   cur.orig = cur.items.map(i => i.name);       // names the AI gave (to detect edits)
-  const dirty = () => cur.items.length !== cur.orig.length || cur.items.some((i, k) => i.name.trim() !== cur.orig[k]) || cur.items.some(i => i.fresh);
+  cur.note = m.note || ''; cur.origNote = cur.note;
+  const grab = () => { cur.name = $('#f_name').value; cur.note = $('#f_note').value; cur.fav = $('#f_fav').checked; };
+  const dirty = () => cur.items.length !== cur.orig.length || cur.items.some((i, k) => i.name.trim() !== cur.orig[k]) || cur.items.some(i => i.fresh) || (cur.note || '').trim() !== (cur.origNote || '').trim();
   const draw = () => {
     open(`${cur.img ? `<img src="${cur.img}">` : ''}
       <input id="f_name" placeholder="Meal name" value="${esc(cur.name)}">
@@ -263,9 +311,11 @@ function openMeal(m, err){
         <div class="bot"><span>${i.fresh ? 'will be estimated' : `${Math.round(i.calories * i.pct / 100)} kcal`}</span>
         <span class="pc">Ate <input type="number" inputmode="numeric" min="0" max="200" value="${i.pct}">%</span></div></div>`).join('')}
       <button class="btn sec" id="addi" style="margin:0 0 10px;padding:10px">＋ Add food</button>
+      <input id="f_note" placeholder="Add a note (optional) — e.g. no sugar, large portion" maxlength="200" value="${esc(cur.note || '')}">
+      <label class="favrow"><input type="checkbox" id="f_fav" ${cur.fav ? 'checked' : ''}> ⭐ Save to Quick add</label>
       <div class="tot"><span><b id="tc">${sumOf(cur.items, 'calories')}</b> kcal</span>
         <span id="tm">P ${sumOf(cur.items, 'protein')}g · C ${sumOf(cur.items, 'carbs')}g · F ${sumOf(cur.items, 'fat')}g</span></div>
-      <div class="note" id="note" ${dirty() ? '' : 'hidden'}>You changed the foods — recalculate to update the nutrition.</div>
+      <div class="note" id="note" ${dirty() ? '' : 'hidden'}>You changed something — recalculate to update the nutrition.</div>
       <button class="btn" id="go"></button>
       ${m.id ? '<button class="btn del" id="del">Delete</button>' : ''}
       <button class="btn sec" id="x">Cancel</button>`);
@@ -285,27 +335,30 @@ function openMeal(m, err){
         row.querySelector('.bot span').textContent = cur.items[k].fresh ? 'will be estimated' : `${Math.round(cur.items[k].calories * cur.items[k].pct / 100)} kcal`;
         sync();
       };
-      row.querySelector('.rm').onclick = () => { cur.items.splice(k, 1); cur.orig.splice(k, 1); cur.name = $('#f_name').value; draw(); };
+      row.querySelector('.rm').onclick = () => { grab(); cur.items.splice(k, 1); cur.orig.splice(k, 1); draw(); };
     });
     $('#f_name').oninput = e => { cur.name = e.target.value; };
-    $('#addi').onclick = () => { cur.name = $('#f_name').value; cur.items.push({ name: '', calories: 0, protein: 0, carbs: 0, fat: 0, pct: 100, fresh: true }); cur.orig.push(null); draw(); };
+    $('#f_note').oninput = e => { cur.note = e.target.value; sync(); };
+    $('#addi').onclick = () => { grab(); cur.items.push({ name: '', calories: 0, protein: 0, carbs: 0, fat: 0, pct: 100, fresh: true }); cur.orig.push(null); draw(); };
     $('#x').onclick = close;
     if (m.id) $('#del').onclick = () => { store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
     $('#go').onclick = async () => {
       if (dirty()) {
+        grab();
         const names = cur.items.map(i => i.name.trim()).filter(Boolean);
         if (!names.length) return;
         cur.items = cur.items.filter(i => i.name.trim());
         $('#go').disabled = true; $('#go').textContent = 'Recalculating…';
         try {
-          const r = await callApi({ image: cur.img, dish: cur.name, items: names });
+          const r = await callApi({ image: cur.img, dish: cur.name, items: names, note: cur.note });
           const d = await r.json(); if (d.error) throw new Error(d.error);
-          cur.items = names.map((n, k) => ({ ...(d.items[k] || {}), name: n, calories: d.items[k]?.calories || 0, pct: cur.items[k]?.pct ?? 100 }));
-          cur.orig = cur.items.map(i => i.name); err = '';
+          cur.items = names.map((n, k) => ({ ...(d.items[k] || {}), name: n, calories: d.items[k]?.calories || 0, pct: cur.items[k]?.pct ?? 100, ai: cur.items[k]?.ai }));
+          cur.orig = cur.items.map(i => i.name); cur.origNote = cur.note; err = '';
         } catch (e) { err = e.message; }
         draw(); return;
       }
-      const rec = { id: m.id || crypto.randomUUID(), img: await thumb(cur.img), ts: cur.ts, name: $('#f_name').value || cur.items[0]?.name || 'Meal',
+      grab();
+      const rec = { id: m.id || crypto.randomUUID(), img: await thumb(cur.img), ts: cur.ts, name: cur.name || cur.items[0]?.name || 'Meal', fav: !!cur.fav, note: cur.note || '',
         items: cur.items.map(({ fresh, ...i }) => i),
         calories: sumOf(cur.items, 'calories'), protein: sumOf(cur.items, 'protein'), carbs: sumOf(cur.items, 'carbs'), fat: sumOf(cur.items, 'fat') };
       store.logs = [...store.logs.filter(l => l.id !== rec.id), rec];

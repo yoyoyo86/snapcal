@@ -6,19 +6,28 @@ Respond with ONLY a JSON object, no prose, in this shape:
 ${SHAPE}
 If there is no food in the image, return {"error": "No food detected"}.`;
 
-function recalcPrompt(dish, items) {
+const clip = (x, n) => String(x ?? '').replace(/[\r\n]+/g, ' ').slice(0, n);
+function extras(note, hints) {
+  let out = '';
+  if (note) out += `\nThe user added this note about the meal — follow it when estimating: "${clip(note, 200)}".`;
+  const hs = (Array.isArray(hints) ? hints : []).slice(0, 12).filter(h => h && h.from && h.to);
+  if (hs.length) out += `\nThe user has corrected your food naming before. When you see the same or a very similar food, use their preferred name: ${hs.map(h => `"${clip(h.from, 60)}" -> "${clip(h.to, 60)}"`).join('; ')}.`;
+  return out;
+}
+
+function recalcPrompt(dish, items, note) {
   return `You are a nutrition analyst. The user corrected the food items in this meal photo${dish ? ` (dish: "${dish}")` : ''}.
 Treat these names as ground truth, in this order: ${JSON.stringify(items)}.
 Use the image to judge portion size, and estimate nutrition for the FULL visible portion of each item (macros in grams), reflecting the cooking method in each name (e.g. roasted vs steamed).
 Respond with ONLY a JSON object, no prose, in this shape, with exactly ${items.length} items in the same order and with the same names:
-${SHAPE}`;
+${SHAPE}${extras(note)}`;
 }
 
-async function analyze({ image, dish, items }) {
+async function analyze({ image, dish, items, note, hints }) {
   const KEY = process.env.OPENROUTER_API_KEY;
   if (!KEY) throw new Error('OPENROUTER_API_KEY is not set');
   if (!/^data:image\/[a-z+]+;base64,/i.test(image || '')) throw new Error('Invalid image');
-  const text = Array.isArray(items) && items.length ? recalcPrompt(dish, items.map(String)) : PROMPT;
+  const text = Array.isArray(items) && items.length ? recalcPrompt(dish, items.map(String), note) : PROMPT + extras(note, hints);
   const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },

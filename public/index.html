@@ -123,6 +123,11 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 .cnote{font-size:12px;color:#888;line-height:1.45;margin:10px 0}
 .cwarn{background:#fff6e0;color:#8a5a00;font-size:13px;border-radius:12px;padding:10px;margin:8px 0}
 .gp-badge{display:inline-block;background:#e8f7ec;color:#1c7a3a;font-size:12px;font-weight:700;border-radius:10px;padding:3px 10px;margin-bottom:8px}
+.hero .big small{font-size:18px;font-weight:600;color:#999}
+.hero .big.over #left{color:#e5484d}
+.macro b small{font-size:13px;font-weight:600;color:#888}
+.it .ml b{font-size:14px;color:#111}
+.it .mm{font-size:12px;color:#777;margin-top:2px}
 #syncerr{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:#fee;color:#c00;font-size:12px;padding:6px 12px;border-radius:20px;z-index:40;display:none}
 </style>
 </head>
@@ -137,7 +142,7 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 <h1>SnapCal<span id="todayPill" hidden>Today ↩</span></h1>
 <div class="days" id="days"></div>
 <div class="card hero">
-  <div><div class="big" id="left">0</div><div class="sub" id="leftLbl">Calories left</div></div>
+  <div><div class="big" id="bigline"><span id="left">0</span><small id="goalOf"> / 2000 kcal</small></div><div class="sub" id="leftLbl">Calories eaten</div></div>
   <div class="donut" id="donut"><i>🔥</i></div>
 </div>
 <div class="macros" id="macros"></div>
@@ -223,12 +228,14 @@ function render(){
   const today = logs.filter(l => dayKey(l.ts) === selected).sort((a, b) => b.ts - a.ts);
   const tot = k => Math.round(today.reduce((a, l) => a + (l[k] || 0), 0));
   const cal = tot('calories'), left = goal - cal;
-  $('#left').textContent = Math.abs(left);
-  $('#leftLbl').textContent = (left >= 0 ? 'Calories left' : 'Calories over') + (selected === todayK ? '' : ' · ' + new Date(selected + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
+  $('#left').textContent = cal.toLocaleString();
+  $('#goalOf').textContent = ' / ' + goal.toLocaleString() + ' kcal';
+  $('#bigline').classList.toggle('over', left < 0);
+  $('#leftLbl').textContent = 'Calories eaten' + (selected === todayK ? '' : ' · ' + new Date(selected + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }));
   $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
   $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
     const target = macroTarget(k, goal), v = tot(k);
-    return `<div class="macro"><b>${v}g</b><span>${k[0].toUpperCase() + k.slice(1)} (of ${Math.round(target)}g)</span><div class="bar"><div style="width:${Math.min(100, v / target * 100)}%;background:${COLORS[k]}"></div></div></div>`;
+    return `<div class="macro"><b>${v}<small> / ${Math.round(target)}g</small></b><span>${k[0].toUpperCase() + k.slice(1)}</span><div class="bar"><div style="width:${Math.min(100, v / target * 100)}%;background:${COLORS[k]}"></div></div></div>`;
   }).join('');
   $('#list').innerHTML = today.length ? today.map(l => `
     <div class="card meal" data-id="${l.id}">
@@ -354,6 +361,8 @@ function openForm(m, ai){
 const openEdit = id => { const l = store.logs.find(x => x.id === id); l.items ? openMeal(l) : openForm(l); };
 
 // ---- itemized meal editor ----
+const scaled = (i, k) => Math.round((i[k] || 0) * (i.pct ?? 100) / 100);
+const mlHtml = i => i.fresh ? '<b>will be estimated</b>' : `<b>${scaled(i, 'calories')} kcal</b><div class="mm">P ${scaled(i, 'protein')}g · C ${scaled(i, 'carbs')}g · F ${scaled(i, 'fat')}g</div>`;
 const sumOf = (items, k) => Math.round(items.reduce((a, i) => a + (i[k] || 0) * (i.pct ?? 100) / 100, 0));
 function openMeal(m, err){
   const cur = { ...m, items: m.items.map(i => ({ ...i })) };
@@ -368,7 +377,7 @@ function openMeal(m, err){
       ${err ? `<p style="color:#c00;margin-bottom:8px">${esc(err)}</p>` : ''}
       ${cur.items.map((i, k) => `<div class="it" data-k="${k}">
         <div class="top"><input class="in" placeholder="Food" value="${esc(i.name)}"><button class="rm" title="Remove">✕</button></div>
-        <div class="bot"><span>${i.fresh ? 'will be estimated' : `${Math.round(i.calories * i.pct / 100)} kcal`}</span>
+        <div class="bot"><div class="ml">${mlHtml(i)}</div>
         <span class="pc">Ate <input type="number" inputmode="numeric" min="0" max="200" value="${i.pct}">%</span></div></div>`).join('')}
       <button class="btn sec" id="addi" style="margin:0 0 10px;padding:10px">＋ Add food</button>
       <input id="f_note" placeholder="Add a note (optional) — e.g. no sugar, large portion" maxlength="200" value="${esc(cur.note || '')}">
@@ -392,7 +401,7 @@ function openMeal(m, err){
       row.querySelector('.in').oninput = e => { cur.items[k].name = e.target.value; sync(); };
       row.querySelector('.pc input').oninput = e => {
         cur.items[k].pct = Math.max(0, Math.min(200, +e.target.value || 0));
-        row.querySelector('.bot span').textContent = cur.items[k].fresh ? 'will be estimated' : `${Math.round(cur.items[k].calories * cur.items[k].pct / 100)} kcal`;
+        row.querySelector('.ml').innerHTML = mlHtml(cur.items[k]);
         sync();
       };
       row.querySelector('.rm').onclick = () => { grab(); cur.items.splice(k, 1); cur.orig.splice(k, 1); draw(); };

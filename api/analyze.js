@@ -42,10 +42,30 @@ async function analyze({ image, dish, items }) {
   return out;
 }
 
+const crypto = require('crypto');
+const hits = new Map(); // best-effort per-instance rate limit
+const LIMIT = 20, WINDOW = 60_000;
+function limited(ip) {
+  const now = Date.now(), arr = (hits.get(ip) || []).filter(t => now - t < WINDOW);
+  arr.push(now); hits.set(ip, arr);
+  if (hits.size > 5000) hits.clear();
+  return arr.length > LIMIT;
+}
+function passOk(given) {
+  const want = process.env.APP_PASSCODE;
+  if (!want) return true; // no passcode configured (local dev)
+  const a = Buffer.from(String(given || '')), b = Buffer.from(want);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  if (!passOk(req.headers['x-passcode'])) return res.status(401).json({ error: 'Wrong passcode', code: 'passcode' });
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+  if (limited(ip)) return res.status(429).json({ error: 'Too many requests — wait a minute and try again.' });
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    if (Array.isArray(body?.items) && body.items.length > 12) throw new Error('Too many items');
     res.status(200).json(await analyze(body || {}));
   } catch (e) {
     res.status(500).json({ error: e.message });

@@ -139,13 +139,26 @@ function shrink(file, max = 1024){
   });
 }
 
+// POST to the API with the saved passcode; ask for it if the server says it's missing/wrong
+async function callApi(payload){
+  const go = () => fetch('/api/analyze', { method: 'POST', headers: { 'x-passcode': localStorage.passcode || '' }, body: JSON.stringify(payload) });
+  let r = await go();
+  if (r.status === 401) {
+    const p = prompt('Enter passcode');
+    if (!p) throw new Error('Passcode required');
+    localStorage.passcode = p;
+    r = await go();
+    if (r.status === 401) { localStorage.removeItem('passcode'); throw new Error('Wrong passcode'); }
+  }
+  return r;
+}
 $('#add').onclick = () => $('#file').click(); // iOS shows its own Photo Library / Take Photo / Choose File sheet
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const img = await shrink(f);
   open(`<img src="${img}"><div class="spin">🔍 Analyzing your meal…</div>`);
   try {
-    const r = await fetch('/api/analyze', { method: 'POST', body: JSON.stringify({ image: img }) });
+    const r = await callApi({ image: img });
     const d = await r.json();
     if (d.error) throw new Error(d.error);
     openMeal({ id: null, img, name: d.name || '', ts: Date.now(), items: (d.items || []).map(i => ({ ...i, pct: 100 })) });
@@ -231,7 +244,7 @@ function openMeal(m, err){
         cur.items = cur.items.filter(i => i.name.trim());
         $('#go').disabled = true; $('#go').textContent = 'Recalculating…';
         try {
-          const r = await fetch('/api/analyze', { method: 'POST', body: JSON.stringify({ image: cur.img, dish: cur.name, items: names }) });
+          const r = await callApi({ image: cur.img, dish: cur.name, items: names });
           const d = await r.json(); if (d.error) throw new Error(d.error);
           cur.items = names.map((n, k) => ({ ...(d.items[k] || {}), name: n, calories: d.items[k]?.calories || 0, pct: cur.items[k]?.pct ?? 100 }));
           cur.orig = cur.items.map(i => i.name); err = '';

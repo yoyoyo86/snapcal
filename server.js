@@ -23,6 +23,8 @@ http.createServer(async (req, res) => {
     req.on('data', c => { body += c; if (body.length > 15e6) req.destroy(); });
     req.on('end', async () => {
       const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      const want = process.env.APP_PASSCODE;
+      if (want && req.headers['x-passcode'] !== want) return send(401, { error: 'Wrong passcode', code: 'passcode' });
       try { send(200, await analyze(JSON.parse(body))); }
       catch (e) { send(500, { error: e.message }); }
     });

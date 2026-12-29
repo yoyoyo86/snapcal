@@ -15,18 +15,17 @@ const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.css': 'text/css' };
 
-const { analyze } = require('./api/analyze');
+const handler = require('./api/analyze');
 
 http.createServer(async (req, res) => {
-  if (req.method === 'POST' && req.url === '/api/analyze') {
+  if (req.url === '/api/analyze') {
     let body = '';
     req.on('data', c => { body += c; if (body.length > 15e6) req.destroy(); });
-    req.on('end', async () => {
-      const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
-      const want = process.env.APP_PASSCODE;
-      if (want && req.headers['x-passcode'] !== want) return send(401, { error: 'Wrong passcode', code: 'passcode' });
-      try { send(200, await analyze(JSON.parse(body))); }
-      catch (e) { send(500, { error: e.message }); }
+    req.on('end', () => {
+      req.body = body;
+      res.status = c => { res.statusCode = c; return res; };
+      res.json = o => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+      handler(req, res);
     });
     return;
   }

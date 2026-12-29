@@ -23,8 +23,8 @@ async function analyze({ image, dish, items }) {
     method: 'POST',
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: process.env.MODEL || 'anthropic/claude-sonnet-4.5',
-      max_tokens: 900,
+      model: process.env.MODEL || 'google/gemini-2.5-flash',
+      max_tokens: 700,
       messages: [{ role: 'user', content: [
         { type: 'image_url', image_url: { url: image } },
         { type: 'text', text },

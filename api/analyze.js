@@ -34,7 +34,8 @@ async function analyze({ image, images, dish, items, note, hints }) {
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       model: process.env.MODEL || 'anthropic/claude-haiku-5.5',
-      max_tokens: 1000,
+      max_tokens: 1500,
+      reasoning: { enabled: false },   // hidden 'thinking' tokens were eating the output budget and truncating the JSON
       messages: [{ role: 'user', content: [
         ...list.map(url => ({ type: 'image_url', image_url: { url } })),
         { type: 'text', text },
@@ -43,8 +44,11 @@ async function analyze({ image, images, dish, items, note, hints }) {
   });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error?.message || 'API error');
-  const m = /\{[\s\S]*\}/.exec(j.choices?.[0]?.message?.content || '');
-  if (!m) throw new Error('Could not parse model response');
+  const choice = j.choices?.[0];
+  const raw = choice?.message?.content;
+  const content = Array.isArray(raw) ? raw.map(p => p.text || '').join('') : (raw || '');
+  const m = /\{[\s\S]*\}/.exec(content);
+  if (!m) throw new Error(choice?.finish_reason === 'length' ? 'The AI ran out of space before finishing — please try again.' : 'The AI gave no usable answer — please try again.');
   let out;
   try { out = JSON.parse(m[0]); } catch { throw new Error('The AI gave an unreadable answer — please try again.'); }
   if (!out.error && !Array.isArray(out.items)) throw new Error('The AI gave an unexpected answer — please try again.');

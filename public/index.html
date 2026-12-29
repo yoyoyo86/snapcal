@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>SnapCal</title>
-<meta name="apple-mobile-web-app-title" content="SnapCal">
+<title>Makroko</title>
+<meta name="apple-mobile-web-app-title" content="Makroko">
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f4f4f6;color:#111;max-width:480px;margin:0 auto;padding:16px 16px 110px}
@@ -140,10 +140,10 @@ select.sl{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-
 <button class="gear" id="cal" title="Pick a date">📅</button>
 <div id="syncerr">⚠ Couldn't sync — check your connection</div>
 <div id="auth"><div class="wrap">
-  <div class="brand"><img src="icon.svg" alt=""><h1>SnapCal</h1><p>Snap your food. Know your calories.</p></div>
+  <div class="brand"><img src="icon.svg" alt=""><h1>Makroko</h1><p>Snap your food. Know your calories.</p></div>
   <div class="card" id="av"></div>
 </div></div>
-<h1>SnapCal<span id="todayPill" hidden>Today ↩</span></h1>
+<h1>Makroko<span id="todayPill" hidden>Today ↩</span></h1>
 <div class="days" id="days"></div>
 <div class="card hero">
   <div><div class="big" id="bigline"><span id="left">0</span><small id="goalOf"> / 2000 kcal</small></div><div class="sub" id="leftLbl">Calories</div></div>
@@ -628,7 +628,7 @@ function addToHome(force){
   const svg = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   open(`<div class="a2">
     <img class="a2i" src="apple-touch-icon.png" alt="">
-    <h2>Add SnapCal to your Home Screen</h2>
+    <h2>Add Makroko to your Home Screen</h2>
     <p class="a2s">Open it like a real app — full screen, one tap away.</p>
     ${inApp ? `<div class="a2w">⚠️ You're in an in-app browser. Tap <b>•••</b> or the compass icon, choose <b>Open in Safari</b>, then follow these steps.</div>` : ''}
     <ol class="a2l">
@@ -669,7 +669,7 @@ function authView(v, msg = ''){
     in: `<h2>Welcome back</h2><div class="a-sub">Sign in to see your meals.</div>${em}${pw('current-password', 'Your password')}
       ${err}
       <button class="btn" id="a_go">Sign in</button>
-      <div class="a-foot">New to SnapCal? <span class="a-link" data-go="up">Create account</span></div>`,
+      <div class="a-foot">New to Makroko? <span class="a-link" data-go="up">Create account</span></div>`,
     up: `<h2>Create your account</h2><div class="a-sub">Your meals sync across all your devices.</div>${em}${pw('new-password', 'At least 6 characters')}${err}
       <button class="btn" id="a_go">Create account</button>
       <div class="a-foot">Already have an account? <span class="a-link" data-go="in">Sign in</span></div>`,

@@ -1,4 +1,4 @@
-# SnapCal
+# Makroko
 
 Snap a photo of your food → Claude estimates calories & macros → it's logged.
 

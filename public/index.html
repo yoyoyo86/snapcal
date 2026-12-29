@@ -196,7 +196,7 @@ function render(){
       ${l.img ? `<img src="${l.img}">` : '<div class="ph"></div>'}
       <div class="t"><div class="n">${esc(l.name)}</div><div class="c">🔥 ${l.calories} kcal</div>
       <div class="m">P ${l.protein}g · C ${l.carbs}g · F ${l.fat}g</div></div>
-      <div class="time">${new Date(l.ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</div>
+      <div class="time">${/T12:00:00\.000/.test(new Date(l.ts - new Date(l.ts).getTimezoneOffset() * 6e4).toISOString()) ? '' : new Date(l.ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</div>
     </div>`).join('') : '<div class="empty">No meals logged.<br>Tap “Snap food” to add one.</div>';
   document.querySelectorAll('.meal').forEach(e => e.onclick = () => openEdit(e.dataset.id));
   renderQuick();
@@ -225,14 +225,12 @@ function relog(id){
 }
 // foods the user renamed after the AI named them, most frequent first (sent as hints on the next scan)
 function correctionHints(){
-  const m = new Map();
-  for (const l of store.logs) for (const i of (l.items || [])) {
-    if (i.ai && i.name && i.ai.trim().toLowerCase() !== i.name.trim().toLowerCase()) {
-      const k = i.ai.toLowerCase() + '→' + i.name;
-      m.set(k, { from: i.ai, to: i.name, n: (m.get(k)?.n || 0) + 1 });
-    }
+  const seen = new Set(), out = [];   // newest correction wins for each AI name
+  for (const l of [...store.logs].sort((a, b) => b.ts - a.ts)) for (const i of (l.items || [])) {
+    const from = (i.ai || '').trim().toLowerCase();
+    if (from && i.name && from !== i.name.trim().toLowerCase() && !seen.has(from)) { seen.add(from); out.push({ from: i.ai, to: i.name }); }
   }
-  return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 12).map(({ from, to }) => ({ from, to }));
+  return out.slice(0, 12);
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const open = html => { $('#panel').innerHTML = html; $('#sheet').classList.add('open'); };
@@ -308,7 +306,7 @@ function openForm(m, ai){
     const logs = store.logs.filter(l => l.id !== rec.id); logs.push(rec); store.logs = logs;
     selected = dayKey(rec.ts); close(); render();
   };
-  if (m.id) $('#del').onclick = () => { store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
+  if (m.id) $('#del').onclick = () => { if (!confirm('Delete this meal?')) return; store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
 }
 const openEdit = id => { const l = store.logs.find(x => x.id === id); l.items ? openMeal(l) : openForm(l); };
 
@@ -360,7 +358,7 @@ function openMeal(m, err){
     $('#f_note').oninput = e => { cur.note = e.target.value; sync(); };
     $('#addi').onclick = () => { grab(); cur.items.push({ name: '', calories: 0, protein: 0, carbs: 0, fat: 0, pct: 100, fresh: true }); cur.orig.push(null); draw(); };
     $('#x').onclick = close;
-    if (m.id) $('#del').onclick = () => { store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
+    if (m.id) $('#del').onclick = () => { if (!confirm('Delete this meal?')) return; store.logs = store.logs.filter(l => l.id !== m.id); close(); render(); };
     $('#go').onclick = async () => {
       if (dirty()) {
         grab();

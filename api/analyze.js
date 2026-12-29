@@ -27,7 +27,7 @@ async function analyze({ image, dish, items, note, hints }) {
   const KEY = process.env.OPENROUTER_API_KEY;
   if (!KEY) throw new Error('OPENROUTER_API_KEY is not set');
   if (!/^data:image\/[a-z+]+;base64,/i.test(image || '')) throw new Error('Invalid image');
-  const text = Array.isArray(items) && items.length ? recalcPrompt(dish, items.map(String), note) : PROMPT + extras(note, hints);
+  const text = Array.isArray(items) && items.length ? recalcPrompt(dish, items.map(x => clip(x, 80)), note) : PROMPT + extras(note, hints);
   const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
@@ -44,7 +44,10 @@ async function analyze({ image, dish, items, note, hints }) {
   if (!r.ok) throw new Error(j.error?.message || 'API error');
   const m = /\{[\s\S]*\}/.exec(j.choices?.[0]?.message?.content || '');
   if (!m) throw new Error('Could not parse model response');
-  const out = JSON.parse(m[0]);
+  let out;
+  try { out = JSON.parse(m[0]); } catch { throw new Error('The AI gave an unreadable answer — please try again.'); }
+  if (!out.error && !Array.isArray(out.items)) throw new Error('The AI gave an unexpected answer — please try again.');
+  if (Array.isArray(items) && items.length && out.items.length !== items.length) throw new Error('The AI returned a mismatched answer — please try again.');
   if (out.items) out.items = out.items.map(i => ({
     name: String(i.name || ''), calories: +i.calories || 0, protein: +i.protein || 0, carbs: +i.carbs || 0, fat: +i.fat || 0,
   }));
@@ -74,6 +77,8 @@ async function authUser(req) {
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  if (!(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) && process.env.ALLOW_NO_AUTH !== '1')
+    return res.status(500).json({ error: 'Server is not configured (missing SUPABASE_URL / SUPABASE_ANON_KEY).' });
   const uid = await authUser(req);
   if (!uid) return res.status(401).json({ error: 'Please sign in', code: 'auth' });
   if (limited(uid)) return res.status(429).json({ error: 'Too many requests — wait a minute and try again.' });

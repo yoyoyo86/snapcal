@@ -105,7 +105,7 @@ function render(){
   const tot = k => Math.round(today.reduce((a, l) => a + (l[k] || 0), 0));
   const cal = tot('calories'), left = goal - cal;
   $('#left').textContent = Math.abs(left);
-  $('#leftLbl').textContent = left >= 0 ? 'Calories left' : 'Calories over';
+  $('#leftLbl').textContent = left >= 0 ? 'LALALALALALACalories left' : 'Calories over';
   $('#donut').style.setProperty('--p', Math.min(100, cal / goal * 100));
   $('#macros').innerHTML = ['protein','carbs','fat'].map(k => {
     const target = k === 'protein' ? store.pgoal : goal * GOALS[k] / KCAL[k], v = tot(k);
